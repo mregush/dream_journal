@@ -56,19 +56,20 @@ class DiaryViewTest {
 
     @Test
     void calendarKeepsDayLabelsCompactAndShowsTodayAboveTheGrid() {
-        var yesterday = entry(today.minusDays(1), SleepDuration.selected(SleepDurationRange.SEVEN_TO_EIGHT));
-        var entry = entry(today, SleepDuration.selected(SleepDurationRange.SEVEN_TO_EIGHT));
-        var draft = new SurveySession(42, UUID.randomUUID(), today, "Europe/Moscow", SurveyStep.EDIT, 1, false, entry.answers());
+        var original = entry(today, SleepDuration.selected(SleepDurationRange.SEVEN_TO_EIGHT));
+        var yesterday = new SleepEntry(42, today.minusDays(1), "Europe/Moscow", original.answers().withQuality(4));
+        var entry = new SleepEntry(42, today, "Europe/Moscow", original.answers().withQuality(5));
+        var draft = new SurveySession(42, UUID.randomUUID(), today, "Europe/Moscow", SurveyStep.EDIT, 1, false, entry.answers().withQuality(1));
 
         var screen = view.render(new SurveyResult.Calendar(period(YearMonth.from(today), List.of(yesterday, entry), draft)));
 
         assertThat(buttons(screen).stream().filter(button -> button.getCallbackData().equals("day:" + today))
                 .map(InlineKeyboardButton::getText)).containsExactly("23✓");
         assertThat(buttons(screen).stream().filter(button -> button.getCallbackData().equals("day:" + today.minusDays(1)))
-                .map(InlineKeyboardButton::getText)).containsExactly("22✓");
-        assertThat(screen.text()).contains("Сегодня: <b>23 ноября</b>", "✓ запись");
+                .map(InlineKeyboardButton::getText)).containsExactly("22🔺");
+        assertThat(screen.text()).contains("Сегодня: <b>23 ноября</b>", "✓ запись", "🔺 качество сна ниже 5");
         assertThat(buttons(screen).stream().filter(button -> button.getCallbackData().startsWith("day:"))
-                .map(InlineKeyboardButton::getText)).allSatisfy(label -> assertThat(label.length()).isLessThanOrEqualTo(3));
+                .map(InlineKeyboardButton::getText)).allSatisfy(label -> assertThat(label.codePointCount(0, label.length())).isLessThanOrEqualTo(3));
 
         var draftOnly = view.render(new SurveyResult.Calendar(period(YearMonth.from(today), List.of(), draft)));
         assertThat(buttons(draftOnly).stream().filter(button -> button.getCallbackData().equals("day:" + today))

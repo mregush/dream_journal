@@ -60,9 +60,8 @@ public class DiaryView {
                 }
                 LocalDate date = period.month().atDay(day);
                 String label = Integer.toString(day);
-                if (period.hasEntry(date)) {
-                    label += "✓";
-                }
+                label += period.entries().stream().filter(entry -> entry.entryDate().equals(date))
+                        .map(entry -> entry.answers().quality() < 5 ? "🔺" : "✓").findFirst().orElse("");
                 row.add(button(label, "day:" + date));
             }
             rows.add(row);
@@ -73,7 +72,7 @@ public class DiaryView {
                 ? "\nСегодня: " + TelegramHtml.bold(period.today().format(DAY)) : "";
         return screen("📅 <b>Ваш дневник</b>\n\n" + TelegramHtml.bold(monthName(period.month())) + today
                 + "\n\nСохранено записей: " + TelegramHtml.bold(period.entries().size())
-                + "\n\n<i>✓ запись</i>\nВыбери день, чтобы открыть или добавить запись.", rows);
+                + "\n\n<i>✓ запись · 🔺 качество сна ниже 5</i>\nВыбери день, чтобы открыть или добавить запись.", rows);
     }
 
     private SurveyView.Screen day(DiaryDay day) {
