@@ -12,10 +12,13 @@ import org.telegram.telegrambots.meta.api.objects.replykeyboard.buttons.InlineKe
 import org.telegram.telegrambots.meta.exceptions.TelegramApiException;
 import org.telegram.telegrambots.meta.generics.TelegramClient;
 import ru.dreamjournal.reminder.ReminderService;
+import ru.dreamjournal.reminder.WeeklySummaryProperties;
 
 import java.time.Clock;
 import java.time.format.DateTimeFormatter;
+import java.time.format.TextStyle;
 import java.util.ArrayList;
+import java.util.Locale;
 
 public class ReminderSettingsController {
 
@@ -24,11 +27,13 @@ public class ReminderSettingsController {
     private final TelegramClient client;
     private final ReminderService service;
     private final Clock clock;
+    private final WeeklySummaryProperties weeklySchedule;
 
-    public ReminderSettingsController(TelegramClient client, ReminderService service, Clock clock) {
+    public ReminderSettingsController(TelegramClient client, ReminderService service, Clock clock, WeeklySummaryProperties weeklySchedule) {
         this.client = client;
         this.service = service;
         this.clock = clock;
+        this.weeklySchedule = weeklySchedule;
     }
 
     public void open(long userId, long chatId) {
@@ -80,11 +85,16 @@ public class ReminderSettingsController {
 
     SurveyView.Screen screen(ReminderService.Settings settings) {
         String offset = settings.zone().getRules().getOffset(clock.instant()).getId();
+        String day = weeklySchedule.day().getDisplayName(TextStyle.FULL, Locale.forLanguageTag("ru"));
+        day = day.substring(0, 1).toUpperCase(Locale.forLanguageTag("ru")) + day.substring(1);
         String text = "⏰ <b>Ежедневные напоминания</b>\n\n"
                 + "Статус: " + TelegramHtml.bold(settings.enabled() ? "включены" : "выключены")
                 + "\nВремя: " + TelegramHtml.bold(settings.time().format(TIME))
                 + "\nЧасовой пояс: " + TelegramHtml.escape(settings.zone().getId())
-                + " (UTC" + (offset.equals("Z") ? "+00:00" : offset) + ")";
+                + " (UTC" + (offset.equals("Z") ? "+00:00" : offset) + ")"
+                + "\n\n📊 <b>Недельный итог</b>\nСтатус: "
+                + TelegramHtml.bold(settings.weeklyEnabled() ? "включён" : "выключен")
+                + "\n" + day + ", " + TelegramHtml.bold(weeklySchedule.time().format(TIME)) + ", по этому же часовому поясу.";
         if (settings.notice() != null) {
             text += "\n\n" + TelegramHtml.escape(settings.notice());
         }
@@ -119,6 +129,9 @@ public class ReminderSettingsController {
                 Время и часовой пояс можно изменить. Опрос продолжится через /diary.""";
             rows.add(new InlineKeyboardRow(button("Изменить время", "time"), button("Часовой пояс", "zone")));
             rows.add(new InlineKeyboardRow(settings.enabled() ? button("Выключить", "disable") : button("Включить", "enable")));
+            rows.add(new InlineKeyboardRow(settings.weeklyEnabled()
+                    ? button("Выключить недельный итог", "weekly-disable")
+                    : button("Включить недельный итог", "weekly-enable")));
         }
         if (settings.input() != null) {
             text += """

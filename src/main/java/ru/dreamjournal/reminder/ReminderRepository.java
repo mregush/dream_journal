@@ -27,7 +27,7 @@ public class ReminderRepository {
                 WHERE u.telegram_user_id = :userId FOR UPDATE OF u
                 """).param("userId", userId).query((rs, row) -> new User(userId, rs.getLong("chat_id"),
                 rs.getString("time_zone"), rs.getObject("reminder_time", LocalTime.class),
-                rs.getBoolean("reminders_enabled"), rs.getString("input_kind"),
+                rs.getBoolean("reminders_enabled"), rs.getBoolean("weekly_summaries_enabled"), rs.getString("input_kind"),
                 rs.getTimestamp("expires_at") == null ? null : rs.getTimestamp("expires_at").toInstant())).optional();
     }
 
@@ -42,6 +42,16 @@ public class ReminderRepository {
                     reminders_enabled = :enabled, updated_at = CURRENT_TIMESTAMP
                 WHERE telegram_user_id = :userId
                 """).param("userId", userId).param("time", time).param("zone", zone).param("enabled", enabled).update();
+    }
+
+    public void weeklySummaries(long userId, boolean enabled) {
+        jdbc.sql("UPDATE bot_users SET weekly_summaries_enabled = :enabled, updated_at = CURRENT_TIMESTAMP WHERE telegram_user_id = :userId")
+                .param("userId", userId).param("enabled", enabled).update();
+    }
+
+    public void disableNotifications(long userId) {
+        jdbc.sql("UPDATE bot_users SET reminders_enabled = FALSE, weekly_summaries_enabled = FALSE, updated_at = CURRENT_TIMESTAMP WHERE telegram_user_id = :userId")
+                .param("userId", userId).update();
     }
 
     public void input(long userId, String kind, Instant expiresAt) {
@@ -86,7 +96,7 @@ public class ReminderRepository {
                 .param("sentAt", sent ? Timestamp.from(now) : null).param("retryAt", Timestamp.from(retryAt)).update() == 1;
     }
 
-    public record User(long userId, long chatId, String zone, LocalTime time, boolean enabled,
+    public record User(long userId, long chatId, String zone, LocalTime time, boolean enabled, boolean weeklyEnabled,
                        String input, Instant inputExpiresAt) {
     }
 }

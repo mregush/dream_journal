@@ -220,6 +220,68 @@ class SurveyIntegrationTest {
         assertThat(click(states, "done").step()).isEqualTo(SurveyStep.ACTIVITIES);
     }
 
+    @Test
+    void emptyOtherStateIsSkippedAndTheEntryCanStillBeSavedAfterReopening() {
+        var question = click(states(), "other");
+        question = draft(service.open(42));
+        assertThat(question.awaitingOtherText()).isTrue();
+        String done = SurveyCallback.data(question, "done");
+        var result = (SurveyResult.Draft) service.action(42, done);
+        assertThat(result.session().step()).isEqualTo(SurveyStep.ACTIVITIES);
+        assertThat(result.session().awaitingOtherText()).isFalse();
+        assertThat(result.hint()).isNull();
+        assertThat(result.answeredQuestion().answers().statesSummary()).isNull();
+        assertThat(service.action(42, done)).isInstanceOf(SurveyResult.Notice.class);
+
+        var resumed = draft(service.open(42));
+        assertThat(resumed.step()).isEqualTo(SurveyStep.ACTIVITIES);
+        var comment = click(click(resumed, "skip"), "skip");
+        var saved = (SurveyResult.Saved) service.action(42, SurveyCallback.data(comment, "skip"));
+        var entry = new SurveyRepository(jdbc).findEntry(42, saved.entry().entryDate()).orElseThrow();
+        assertThat(entry.answers().bedtimeStates()).isEmpty();
+        assertThat(entry.answers().otherBedtimeState()).isNull();
+        assertThat(entry.answers().isComplete()).isTrue();
+        assertThat(repository.findSession(42)).isEmpty();
+        var period = new DiaryMonth(YearMonth.from(entry.entryDate()), entry.entryDate(), entry.entryDate(),
+                entry.timeZone(), java.util.List.of(entry), null);
+        var stats = MonthlyStatistics.calculate(period);
+        assertThat(stats.stateCounts()).isEmpty();
+        assertThat(stats.otherStateNights()).isZero();
+        assertThat(stats.otherStates()).isEmpty();
+        assertThat(stats.averageQuality()).isEqualTo(8);
+    }
+
+    @Test
+    void emptyOtherStatePreservesPreviouslySelectedChoices() {
+        var question = click(click(states(), "state1"), "other");
+        var next = (SurveyResult.Draft) service.action(42, SurveyCallback.data(question, "done"));
+        assertThat(next.session().step()).isEqualTo(SurveyStep.ACTIVITIES);
+        assertThat(next.session().awaitingOtherText()).isFalse();
+        assertThat(next.session().answers().bedtimeStates()).containsExactly(BedtimeState.TENSE);
+        assertThat(next.session().answers().otherBedtimeState()).isNull();
+        assertThat(next.answeredQuestion().answers().statesSummary()).isEqualTo("Напряжённое");
+    }
+
+    @Test
+    void editingAnEntryCanReplaceItsStateWithASkippedAnswer() {
+        var comment = comment();
+        service.answerText(42, "Комментарий");
+        var original = repository.findEntry(42, comment.entryDate()).orElseThrow();
+        var edit = click(draft(service.action(42, "e:" + comment.entryDate() + ":edit")), "edit3");
+        edit = click(click(edit, "state0"), "state1");
+        edit = click(edit, "other");
+        var saved = (SurveyResult.Saved) service.action(42, SurveyCallback.data(edit, "done"));
+        assertThat(saved.entry().answers().statesSummary()).isNull();
+        assertThat(saved.answeredQuestion().answers().statesSummary()).isNull();
+        var updated = new SurveyRepository(jdbc).findEntry(42, comment.entryDate()).orElseThrow();
+        assertThat(updated.answers().bedtimeStates()).isEmpty();
+        assertThat(updated.answers().otherBedtimeState()).isNull();
+        assertThat(updated.answers().quality()).isEqualTo(original.answers().quality());
+        assertThat(updated.answers().activitiesSummary()).isEqualTo(original.answers().activitiesSummary());
+        assertThat(updated.answers().dreams()).isEqualTo(original.answers().dreams());
+        assertThat(updated.answers().comment()).isEqualTo(original.answers().comment());
+    }
+
     @ParameterizedTest
     @EnumSource(value = BedtimeState.class, names = {"RELAXED", "TENSE"})
     void acceptsAndPersistsEveryBedtimeStateIncludingTheNewOptions(BedtimeState state) {
@@ -358,6 +420,58 @@ class SurveyIntegrationTest {
         var next = click(activities, "skip");
         assertThat(next.answers().activityChoices()).isEmpty();
         assertThat(next.answers().activities()).isNull();
+    }
+
+    @Test
+    void emptyOtherActivityIsSkippedAfterReopeningAndTheEntryIsSavedNormally() {
+        var activities = click(click(click(states(), "state0"), "done"), "other");
+        activities = draft(service.open(42));
+        assertThat(activities.awaitingOtherText()).isTrue();
+        String done = SurveyCallback.data(activities, "done");
+        var result = (SurveyResult.Draft) service.action(42, done);
+        assertThat(result.session().step()).isEqualTo(SurveyStep.DREAMS);
+        assertThat(result.session().awaitingOtherText()).isFalse();
+        assertThat(result.hint()).isNull();
+        assertThat(result.answeredQuestion().answers().activitiesSummary()).isNull();
+        assertThat(service.action(42, done)).isInstanceOf(SurveyResult.Notice.class);
+
+        var comment = click(result.session(), "skip");
+        var saved = (SurveyResult.Saved) service.action(42, SurveyCallback.data(comment, "skip"));
+        var entry = new SurveyRepository(jdbc).findEntry(42, saved.entry().entryDate()).orElseThrow();
+        assertThat(entry.answers().activityChoices()).isEmpty();
+        assertThat(entry.answers().activities()).isNull();
+        assertThat(repository.findSession(42)).isEmpty();
+    }
+
+    @Test
+    void emptyOtherActivityKeepsSelectedActivities() {
+        var activities = click(click(states(), "state0"), "done");
+        activities = click(click(activities, "activity0"), "activity1");
+        activities = click(activities, "other");
+        var result = (SurveyResult.Draft) service.action(42, SurveyCallback.data(activities, "done"));
+        assertThat(result.session().step()).isEqualTo(SurveyStep.DREAMS);
+        assertThat(result.session().awaitingOtherText()).isFalse();
+        assertThat(result.session().answers().activityChoices()).containsExactly(BedtimeActivity.READING, BedtimeActivity.WALK);
+        assertThat(result.session().answers().activities()).isNull();
+        assertThat(result.answeredQuestion().answers().activitiesSummary()).isEqualTo("Чтение, Прогулка");
+    }
+
+    @Test
+    void editingActivitiesCanSaveAnEmptyOtherAsASkippedAnswer() {
+        var comment = comment();
+        service.answerText(42, "Комментарий");
+        var original = repository.findEntry(42, comment.entryDate()).orElseThrow();
+        var edit = click(draft(service.action(42, "e:" + comment.entryDate() + ":edit")), "edit4");
+        edit = click(click(edit, "activity0"), "activity6");
+        edit = click(click(edit, "clearother"), "other");
+        var saved = (SurveyResult.Saved) service.action(42, SurveyCallback.data(edit, "done"));
+        assertThat(saved.answeredQuestion().answers().activitiesSummary()).isNull();
+        var updated = new SurveyRepository(jdbc).findEntry(42, comment.entryDate()).orElseThrow();
+        assertThat(updated.answers().activityChoices()).isEmpty();
+        assertThat(updated.answers().activities()).isNull();
+        assertThat(updated.answers().statesSummary()).isEqualTo(original.answers().statesSummary());
+        assertThat(updated.answers().dreams()).isEqualTo(original.answers().dreams());
+        assertThat(updated.answers().comment()).isEqualTo(original.answers().comment());
     }
 
     @Test

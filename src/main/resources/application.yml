@@ -18,6 +18,10 @@ reminders:
   enabled: ${REMINDERS_ENABLED:true}
   poll-interval-ms: ${REMINDERS_POLL_INTERVAL_MS:30000}
 
+weekly-summary:
+  day: ${WEEKLY_SUMMARY_DAY:SUNDAY}
+  time: ${WEEKLY_SUMMARY_TIME:20:00}
+
 deployment:
   readiness-enabled: ${DEPLOYMENT_READINESS_ENABLED:false}
   readiness-file: ${DEPLOYMENT_READINESS_FILE:/tmp/dream-journal.ready}
@@ -26,7 +30,7 @@ telegram:
   bot:
     enabled: ${TELEGRAM_BOT_ENABLED:true}
     username: ${TELEGRAM_BOT_USERNAME:dream_journal_agent}
-    token: ${TELEGRAM_BOT_TOKEN:}
+    token: ${TELEGRAM_BOT_TOKEN:9148939408:AAGqu551kny0svlsv4X_0c-Fj7vscAo4Wj8}
 
 # Bot API URLs contain the token. Do not enable HTTP wire logging.
 logging:

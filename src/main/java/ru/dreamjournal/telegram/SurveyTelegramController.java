@@ -81,6 +81,10 @@ public class SurveyTelegramController {
         if (result instanceof SurveyResult.Notice) {
             return;
         }
+        if (navigation.isPresent() && navigation.get().newMessage()) {
+            send(chatId, result);
+            return;
+        }
         var callback = SurveyCallback.parse(data);
         boolean updateInPlace = (navigation.isPresent() && navigation.get().action() != DiaryCallback.Action.ADD)
                 || result instanceof SurveyResult.Draft draft && callback.isPresent()

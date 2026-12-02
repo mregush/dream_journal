@@ -6,6 +6,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.scheduling.annotation.EnableScheduling;
 import org.telegram.telegrambots.meta.generics.TelegramClient;
 import ru.dreamjournal.telegram.TelegramReminderSender;
+import ru.dreamjournal.telegram.TelegramWeeklySummarySender;
 
 @Configuration(proxyBeanMethods = false)
 @EnableScheduling
@@ -16,5 +17,11 @@ public class ReminderConfiguration {
     @ConditionalOnProperty(prefix = "reminders", name = "enabled", havingValue = "true", matchIfMissing = true)
     ReminderDispatcher reminderDispatcher(ReminderService service, TelegramClient client) {
         return new ReminderDispatcher(service, new TelegramReminderSender(client));
+    }
+
+    @Bean
+    @ConditionalOnProperty(prefix = "reminders", name = "enabled", havingValue = "true", matchIfMissing = true)
+    WeeklySummaryDispatcher weeklySummaryDispatcher(WeeklySummaryService service, TelegramClient client) {
+        return new WeeklySummaryDispatcher(service, new TelegramWeeklySummarySender(client));
     }
 }

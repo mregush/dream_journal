@@ -253,6 +253,46 @@ class SurveyTelegramControllerTest {
         verifyNoInteractions(service);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"wc:2026-10", "wt:2026-10"})
+    void weeklyNavigationSendsANewMessageWithoutEditingOrClearingTheSummary(String data) throws Exception {
+        var month = YearMonth.of(2026, 10);
+        var period = new DiaryMonth(month, LocalDate.of(2026, 11, 23), month.atDay(1), "Europe/Moscow", List.of(), null);
+        if (data.startsWith("wc:")) {
+            when(diaryService.calendar(42, month)).thenReturn(new SurveyResult.Calendar(period));
+        } else {
+            when(diaryService.statistics(42, month, 0)).thenReturn(new SurveyResult.Statistics(MonthlyStatistics.calculate(period)));
+        }
+
+        controller.callback(42, 42, 10, "query", data);
+
+        verify(client).execute(any(AnswerCallbackQuery.class));
+        verify(client).execute(argThat((BotApiMethod<?> method) -> method instanceof SendMessage message
+                && message.getChatId().equals("42") && message.getText().contains("Октябрь 2026")));
+        verify(client, never()).execute(any(EditMessageText.class));
+        verify(client, never()).execute(any(EditMessageReplyMarkup.class));
+        verifyNoInteractions(service);
+    }
+
+    @Test
+    void aFailedCalendarSendAlsoLeavesTheWeeklySummaryUntouched() throws Exception {
+        var month = YearMonth.of(2026, 10);
+        when(diaryService.calendar(42, month)).thenReturn(new SurveyResult.Calendar(new DiaryMonth(month,
+                LocalDate.of(2026, 11, 23), month.atDay(1), "Europe/Moscow", List.of(), null)));
+        doAnswer(call -> {
+            if (call.getArgument(0) instanceof SendMessage) {
+                throw new TelegramApiException("unavailable");
+            }
+            return null;
+        }).when(client).execute(ArgumentMatchers.<BotApiMethod<?>>any());
+
+        controller.callback(42, 42, 10, "query", "wc:2026-10");
+
+        verify(client).execute(any(SendMessage.class));
+        verify(client, never()).execute(any(EditMessageText.class));
+        verify(client, never()).execute(any(EditMessageReplyMarkup.class));
+    }
+
     @Test
     void calendarPlaceholderIsAcknowledgedWithoutReadingOrWritingData() throws Exception {
         controller.callback(42, 42, 10, "query", "noop");

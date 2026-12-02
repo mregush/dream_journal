@@ -240,12 +240,17 @@ class DiaryViewTest {
     void callbackParserRejectsInvalidDatesAndNonCanonicalPayloads() {
         for (String data : new String[]{"day:2026-02-30", "c:2026-13", "add:0000-01-01", "t:+10000-01",
                 "day:2026-11-01:42", "c:2026-11:extra", "t:2026-11:-1", "t:2026-11:01",
-                "t:2026-11:100", "t:2026-11:one", "t:2026-11:1:extra", "t:2026-13:1", "a".repeat(65)}) {
+                "t:2026-11:100", "t:2026-11:one", "t:2026-11:1:extra", "t:2026-13:1",
+                "wc:2026-13", "wt:0000-11", "wc:2026-11:extra", "wt:2026-11:0", "a".repeat(65)}) {
             assertThat(DiaryCallback.parse(data)).isEmpty();
         }
         assertThat(DiaryCallback.parse("day:2024-02-29")).isPresent();
         assertThat(DiaryCallback.parse("t:2026-11:2").orElseThrow().page()).isEqualTo(2);
         assertThat(DiaryCallback.parse("t:2026-11").orElseThrow().page()).isZero();
+        assertThat(DiaryCallback.parse("c:2026-11").orElseThrow().newMessage()).isFalse();
+        assertThat(DiaryCallback.parse("t:2026-11").orElseThrow().newMessage()).isFalse();
+        assertThat(DiaryCallback.parse("wc:2026-11").orElseThrow().newMessage()).isTrue();
+        assertThat(DiaryCallback.parse("wt:2026-11").orElseThrow().newMessage()).isTrue();
     }
 
     @Test

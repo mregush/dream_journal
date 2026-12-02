@@ -118,7 +118,6 @@ public record SleepAnswers(Integer quality, SleepDuration duration, Integer awak
     }
 
     public boolean isComplete() {
-        return quality != null && duration != null && awakenings != null
-                && hasBedtimeState();
+        return quality != null && duration != null && awakenings != null;
     }
 }

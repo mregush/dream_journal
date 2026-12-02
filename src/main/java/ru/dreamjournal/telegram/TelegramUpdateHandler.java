@@ -3,9 +3,13 @@ package ru.dreamjournal.telegram;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataAccessException;
+import org.telegram.telegrambots.meta.api.methods.AnswerCallbackQuery;
 import org.telegram.telegrambots.meta.api.methods.send.SendMessage;
+import org.telegram.telegrambots.meta.api.methods.updatingmessages.EditMessageReplyMarkup;
 import org.telegram.telegrambots.meta.api.objects.Update;
 import org.telegram.telegrambots.meta.api.objects.message.Message;
+import org.telegram.telegrambots.meta.api.objects.replykeyboard.InlineKeyboardMarkup;
+import org.telegram.telegrambots.meta.api.objects.replykeyboard.buttons.InlineKeyboardRow;
 import org.telegram.telegrambots.meta.exceptions.TelegramApiException;
 import org.telegram.telegrambots.meta.generics.TelegramClient;
 import ru.dreamjournal.user.TelegramProfile;
@@ -21,7 +25,7 @@ public class TelegramUpdateHandler {
             /diary — запись в дневник.
             /calendar — календарь дневника.
             /stats — статистика месяца.
-            /settings — время и настройки ежедневных напоминаний.
+            /settings — напоминания, недельный итог и часовой пояс.
 
             /help — доступные команды.
             """;
@@ -32,7 +36,7 @@ public class TelegramUpdateHandler {
             /diary — запись в дневник
             /calendar — календарь, просмотр и заполнение прошлых дней
             /stats — статистика месяца
-            /settings — ежедневные напоминания, время и часовой пояс
+            /settings — напоминания, недельный итог и часовой пояс
             /cancel — отменить ввод настроек напоминаний
             /help — показать справку
 
@@ -63,13 +67,30 @@ public class TelegramUpdateHandler {
                     && query.getMessage() instanceof Message message && message.getChat() != null
                     && "private".equals(message.getChat().getType())
                     && query.getFrom().getId().equals(message.getChatId())) {
-                if (query.getData() != null && query.getData().startsWith("r:")) {
+                String data = query.getData();
+                // Older summaries have ordinary navigation callbacks and an obsolete settings button.
+                if (message.hasText() && message.getText().startsWith("📊 Недельный итог\n")) {
+                    removeWeeklySettingsButton(message);
+                    if ("r:open".equals(data)) {
+                        try {
+                            client.execute(AnswerCallbackQuery.builder().callbackQueryId(query.getId())
+                                    .text("Настройки доступны через /settings.").build());
+                        } catch (TelegramApiException exception) {
+                            log.warn("Weekly summary callback acknowledgement failed ({})", exception.getClass().getSimpleName());
+                        }
+                        return;
+                    }
+                    if (data != null && (data.startsWith("c:") || data.startsWith("t:"))) {
+                        data = "w" + data;
+                    }
+                }
+                if (data != null && data.startsWith("r:")) {
                     settingsController.callback(query.getFrom().getId(), message.getChatId(), message.getMessageId(),
-                            query.getId(), query.getData());
+                            query.getId(), data);
                 } else {
                     settingsController.cancelInput(query.getFrom().getId());
                     surveyController.callback(query.getFrom().getId(), message.getChatId(), message.getMessageId(),
-                            query.getId(), query.getData());
+                            query.getId(), data);
                 }
             }
             return;
@@ -159,6 +180,23 @@ public class TelegramUpdateHandler {
         } catch (TelegramApiException exception) {
             // Exceptions from HTTP clients can contain a URL with the bot token.
             log.warn("Telegram message delivery failed ({})", exception.getClass().getSimpleName());
+        }
+    }
+
+    private void removeWeeklySettingsButton(Message message) {
+        var keyboard = message.getReplyMarkup();
+        if (keyboard == null || keyboard.getKeyboard().stream().flatMap(java.util.Collection::stream)
+                .noneMatch(button -> "r:open".equals(button.getCallbackData()))) {
+            return;
+        }
+        var rows = keyboard.getKeyboard().stream()
+                .map(row -> new InlineKeyboardRow(row.stream().filter(button -> !"r:open".equals(button.getCallbackData())).toList()))
+                .filter(row -> !row.isEmpty()).toList();
+        try {
+            client.execute(EditMessageReplyMarkup.builder().chatId(message.getChatId()).messageId(message.getMessageId())
+                    .replyMarkup(InlineKeyboardMarkup.builder().keyboard(rows).build()).build());
+        } catch (TelegramApiException exception) {
+            log.warn("Weekly summary keyboard update failed ({})", exception.getClass().getSimpleName());
         }
     }
 }

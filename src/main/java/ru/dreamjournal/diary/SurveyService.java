@@ -168,7 +168,7 @@ public class SurveyService {
                 }
             }
             if (action.equals("done")) {
-                return !session.answers().hasBedtimeState()
+                return !session.answers().hasBedtimeState() && !session.awaitingOtherText()
                         ? invalid(session, "Выбери хотя бы одно состояние или добавь свой вариант через «Другое», затем нажми «Готово».")
                         : advance(session, session.answers());
             }
@@ -181,7 +181,7 @@ public class SurveyService {
                 }
             }
             if (action.equals("done")) {
-                return session.answers().activitiesSummary() == null
+                return session.answers().activitiesSummary() == null && !session.awaitingOtherText()
                         ? invalid(session, "Выбери хотя бы одно занятие, добавь свой вариант через «Другое» или пропусти вопрос.")
                         : advance(session, session.answers());
             }

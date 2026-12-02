@@ -54,16 +54,29 @@ public class ReminderService {
         if (action.startsWith("time:") || action.startsWith("zone:")) {
             return saveValue(user, action.startsWith("time:") ? Input.TIME : Input.ZONE, action.substring(5));
         }
-        if (action.equals("enable") || action.equals("disable")) {
-            repository.preferences(userId, time(user), zone(user).getId(), action.equals("enable"));
-            repository.clearInput(userId);
-            return settings(user(userId), null, action.equals("enable") ? "Напоминания включены." : "Напоминания выключены.");
+      switch (action) {
+        case "enable", "disable" -> {
+          repository.preferences(userId, time(user), zone(user).getId(),
+              action.equals("enable"));
+          repository.clearInput(userId);
+          return settings(user(userId), null,
+              action.equals("enable") ? "Напоминания включены."
+                  : "Напоминания выключены.");
         }
-        if (action.equals("close")) {
-            repository.clearInput(userId);
-            return settings(user, null, "Ввод отменён.");
+        case "weekly-enable", "weekly-disable" -> {
+          boolean enabled = action.equals("weekly-enable");
+          repository.weeklySummaries(userId, enabled);
+          repository.clearInput(userId);
+          return settings(user(userId), null,
+              enabled ? "Недельные итоги включены."
+                  : "Недельные итоги выключены.");
         }
-        return settings(user, pending(user), "Эта кнопка недоступна. Открой /settings.");
+        case "close" -> {
+          repository.clearInput(userId);
+          return settings(user, null, "Ввод отменён.");
+        }
+      }
+      return settings(user, pending(user), "Эта кнопка недоступна. Открой /settings.");
     }
 
     @Transactional
@@ -120,8 +133,7 @@ public class ReminderService {
         }
         boolean finished = repository.finish(delivery, now, outcome.sent(), now.plus(retry));
         if (finished && outcome.blocked()) {
-            var user = found.get();
-            repository.preferences(user.userId(), time(user), zone(user).getId(), false);
+            repository.disableNotifications(delivery.userId());
         }
     }
 
@@ -169,12 +181,12 @@ public class ReminderService {
     }
 
     private Settings settings(ReminderRepository.User user, Input input, String notice) {
-        return new Settings(time(user), zone(user), user.enabled(), input, notice);
+        return new Settings(time(user), zone(user), user.enabled(), user.weeklyEnabled(), input, notice);
     }
 
     public enum Input { TIME, ZONE }
 
-    public record Settings(LocalTime time, ZoneId zone, boolean enabled, Input input, String notice) { }
+    public record Settings(LocalTime time, ZoneId zone, boolean enabled, boolean weeklyEnabled, Input input, String notice) { }
 
     public record Delivery(long userId, long chatId, LocalDate date, UUID token, int attempt) { }
 

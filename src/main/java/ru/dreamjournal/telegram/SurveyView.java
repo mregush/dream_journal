@@ -66,6 +66,7 @@ public class SurveyView {
             int limit = state ? BedtimeState.OTHER_TEXT_MAX_LENGTH : 1000;
             text += "\n\n" + TelegramHtml.bold(state ? "Какое ещё состояние было перед сном?" : "Что ещё делал перед сном?")
                     + "\nНапиши свой вариант в чат (до " + limit + " символов). Затем нажми «Готово».";
+            text += "\nЕсли ничего не выбрано и текст не введён, «Готово» пропустит вопрос.";
         }
         if (session.step().isQuestion()) {
             String current = answer(session.answers(), session.step());

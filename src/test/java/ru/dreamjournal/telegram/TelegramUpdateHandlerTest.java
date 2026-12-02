@@ -3,25 +3,38 @@ package ru.dreamjournal.telegram;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataAccessResourceFailureException;
+import org.telegram.telegrambots.meta.api.methods.AnswerCallbackQuery;
+import org.telegram.telegrambots.meta.api.methods.botapimethods.BotApiMethod;
 import org.telegram.telegrambots.meta.api.methods.send.SendMessage;
+import org.telegram.telegrambots.meta.api.methods.updatingmessages.EditMessageReplyMarkup;
+import org.telegram.telegrambots.meta.api.methods.updatingmessages.EditMessageText;
 import org.telegram.telegrambots.meta.api.objects.Update;
+import org.telegram.telegrambots.meta.api.objects.message.Message;
+import org.telegram.telegrambots.meta.api.objects.replykeyboard.InlineKeyboardMarkup;
+import org.telegram.telegrambots.meta.api.objects.replykeyboard.buttons.InlineKeyboardButton;
+import org.telegram.telegrambots.meta.api.objects.replykeyboard.buttons.InlineKeyboardRow;
 import org.telegram.telegrambots.meta.exceptions.TelegramApiException;
 import org.telegram.telegrambots.meta.generics.TelegramClient;
 import ru.dreamjournal.user.TelegramProfile;
 import ru.dreamjournal.user.UserRegistrationService;
 
 import java.util.Map;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -219,6 +232,43 @@ class TelegramUpdateHandlerTest {
 
         verify(settingsController).callback(42, 42, 10, "query-1", "r:open");
         verifyNoInteractions(surveyController);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"c:2026-12", "t:2026-12"})
+    void oldWeeklyButtonsOpenNewMessagesAndRemoveOnlyTheObsoleteSettingsButton(String data) throws Exception {
+        var update = oldWeeklyCallback(data);
+
+        handler.handle(update);
+
+        verify(surveyController).callback(42, 42, 10, "query-1", "w" + data);
+        verify(client).execute(argThat((BotApiMethod<?> method) -> method instanceof EditMessageReplyMarkup edit
+                && edit.getMessageId() == 10 && edit.getReplyMarkup().getKeyboard().size() == 1
+                && edit.getReplyMarkup().getKeyboard().getFirst().size() == 2));
+        verify(client, never()).execute(any(EditMessageText.class));
+    }
+
+    @Test
+    void anOldWeeklySettingsButtonIsRemovedWithoutReplacingTheSummary() throws Exception {
+        handler.handle(oldWeeklyCallback("r:open"));
+
+        verify(client).execute(any(EditMessageReplyMarkup.class));
+        verify(client).execute(argThat((BotApiMethod<?> method) -> method instanceof AnswerCallbackQuery query
+                && query.getText().contains("/settings")));
+        verify(client, never()).execute(any(EditMessageText.class));
+        verifyNoInteractions(settingsController, surveyController);
+    }
+
+    private Update oldWeeklyCallback(String data) {
+        var update = callback(42, "private");
+        update.getCallbackQuery().setData(data);
+        var summary = (Message) update.getCallbackQuery().getMessage();
+        summary.setText("📊 Недельный итог\n26.11.2026–02.12.2026\nЗа неделю — 5 записей.");
+        summary.setReplyMarkup(InlineKeyboardMarkup.builder().keyboard(List.of(
+                new InlineKeyboardRow(InlineKeyboardButton.builder().text("Календарь").callbackData("c:2026-12").build(),
+                        InlineKeyboardButton.builder().text("Статистика").callbackData("t:2026-12").build()),
+                new InlineKeyboardRow(InlineKeyboardButton.builder().text("Настройки").callbackData("r:open").build()))).build());
+        return update;
     }
 
     private SendMessage sentMessage() throws TelegramApiException {

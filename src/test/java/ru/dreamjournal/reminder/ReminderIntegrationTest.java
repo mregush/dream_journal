@@ -169,6 +169,7 @@ class ReminderIntegrationTest {
 
         var settings = service.open(42);
         assertThat(settings.enabled()).isFalse();
+        assertThat(settings.weeklyEnabled()).isFalse();
         assertThat(settings.time()).isEqualTo(LocalTime.of(8, 30));
         assertThat(service.claim(42)).isEmpty();
     }

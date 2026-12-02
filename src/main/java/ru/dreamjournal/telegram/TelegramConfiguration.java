@@ -17,6 +17,7 @@ import ru.dreamjournal.diary.SurveyService;
 import ru.dreamjournal.diary.DiaryService;
 import ru.dreamjournal.user.UserRegistrationService;
 import ru.dreamjournal.reminder.ReminderService;
+import ru.dreamjournal.reminder.WeeklySummaryProperties;
 
 import java.time.Clock;
 import java.util.List;
@@ -47,8 +48,9 @@ public class TelegramConfiguration {
     }
 
     @Bean
-    ReminderSettingsController reminderSettingsController(TelegramClient client, ReminderService service, Clock clock) {
-        return new ReminderSettingsController(client, service, clock);
+    ReminderSettingsController reminderSettingsController(TelegramClient client, ReminderService service, Clock clock,
+                                                          WeeklySummaryProperties weeklySchedule) {
+        return new ReminderSettingsController(client, service, clock, weeklySchedule);
     }
 
     @Bean
@@ -82,7 +84,7 @@ public class TelegramConfiguration {
                         new BotCommand("diary", "Запись в дневник"),
                         new BotCommand("calendar", "Календарь дневника"),
                         new BotCommand("stats", "Статистика месяца"),
-                        new BotCommand("settings", "Время и настройки напоминаний"),
+                        new BotCommand("settings", "Напоминания, недельный итог и часовой пояс"),
                         new BotCommand("cancel", "Отменить ввод настроек"),
                         new BotCommand("help", "Помощь")
                 )).build());

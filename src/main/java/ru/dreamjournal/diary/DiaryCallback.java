@@ -5,7 +5,11 @@ import java.time.YearMonth;
 import java.time.format.DateTimeParseException;
 import java.util.Optional;
 
-public record DiaryCallback(Action action, LocalDate date, int page) {
+public record DiaryCallback(Action action, LocalDate date, int page, boolean newMessage) {
+
+    public DiaryCallback(Action action, LocalDate date, int page) {
+        this(action, date, page, false);
+    }
 
     public DiaryCallback(Action action, LocalDate date) {
         this(action, date, 0);
@@ -39,6 +43,8 @@ public record DiaryCallback(Action action, LocalDate date, int page) {
             return switch (parts[0]) {
                 case "c" -> month(Action.CALENDAR, parts[1]);
                 case "t" -> month(Action.STATISTICS, parts[1]);
+                case "wc" -> month(Action.CALENDAR, parts[1]).map(DiaryCallback::inNewMessage);
+                case "wt" -> month(Action.STATISTICS, parts[1]).map(DiaryCallback::inNewMessage);
                 case "day" -> date(Action.DAY, parts[1]);
                 case "add" -> date(Action.ADD, parts[1]);
                 default -> Optional.empty();
@@ -46,6 +52,10 @@ public record DiaryCallback(Action action, LocalDate date, int page) {
         } catch (DateTimeParseException exception) {
             return Optional.empty();
         }
+    }
+
+    private DiaryCallback inNewMessage() {
+        return new DiaryCallback(action, date, page, true);
     }
 
     private static Optional<DiaryCallback> month(Action action, String text) {

@@ -181,6 +181,19 @@ class SurveyViewTest {
     }
 
     @Test
+    void skippedOtherStateShowsASkipInHistoryAndADashInTheSavedCard() {
+        var question = new SurveySession(42, UUID.randomUUID(), LocalDate.of(2026, 11, 23), "Europe/Moscow",
+                SurveyStep.BEDTIME_STATES, 0, false, SleepAnswers.empty()).withOtherText(true);
+        assertThat(view.render(new SurveyResult.Draft(question)).text())
+                .contains("Если ничего не выбрано и текст не введён, «Готово» пропустит вопрос.");
+        assertThat(view.answeredQuestion(new SurveyResult.AnsweredQuestion(question, question.answers())).text())
+                .endsWith("<b>Твой ответ:</b>\nПропущено");
+        var entry = new SleepEntry(42, question.entryDate(), question.timeZone(), question.answers());
+        assertThat(view.render(new SurveyResult.Saved(entry, true)).text())
+                .contains("<b>Состояние перед сном:</b>\n—");
+    }
+
+    @Test
     void eveningQuestionOffersAllActivitiesAndOtherWithFreeTextInstructions() {
         var answers = SleepAnswers.empty().toggleActivity(BedtimeActivity.READING).withActivities("Кино <дома>");
         var session = new SurveySession(42, UUID.randomUUID(), LocalDate.of(2026, 11, 23), "Europe/Moscow", SurveyStep.ACTIVITIES, 0, false, answers).withOtherText(true);
@@ -192,6 +205,19 @@ class SurveyViewTest {
         assertThat(screen.keyboard().getKeyboard().stream().flatMap(java.util.Collection::stream)
                 .map(InlineKeyboardButton::getText)).containsExactly("✅ Чтение", "⬜ Прогулка", "⬜ Работа",
                 "⬜ Скроллинг", "✅ Другое", "Убрать свой вариант", "Готово", "Пропустить");
+    }
+
+    @Test
+    void emptyOtherActivityShowsSkipInstructionsAndASkippedAnswer() {
+        var question = new SurveySession(42, UUID.randomUUID(), LocalDate.of(2026, 11, 23), "Europe/Moscow",
+                SurveyStep.ACTIVITIES, 0, false, SleepAnswers.empty()).withOtherText(true);
+        assertThat(view.render(new SurveyResult.Draft(question)).text())
+                .contains("Если ничего не выбрано и текст не введён, «Готово» пропустит вопрос.");
+        assertThat(view.answeredQuestion(new SurveyResult.AnsweredQuestion(question, question.answers())).text())
+                .endsWith("<b>Твой ответ:</b>\nПропущено");
+        var entry = new SleepEntry(42, question.entryDate(), question.timeZone(), question.answers());
+        assertThat(view.render(new SurveyResult.Saved(entry, true)).text())
+                .contains("<b>Занятия перед сном:</b>\n—");
     }
 
     @Test

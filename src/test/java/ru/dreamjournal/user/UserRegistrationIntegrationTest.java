@@ -42,6 +42,7 @@ class UserRegistrationIntegrationTest {
                 .query(Boolean.class).single()).isTrue();
         assertThat(context.getBeansOfType(TelegramBotsLongPollingApplication.class)).isEmpty();
         assertThat(context.getBeansOfType(ru.dreamjournal.reminder.ReminderDispatcher.class)).isEmpty();
+        assertThat(context.getBeansOfType(ru.dreamjournal.reminder.WeeklySummaryDispatcher.class)).isEmpty();
     }
 
     @Test
@@ -56,6 +57,7 @@ class UserRegistrationIntegrationTest {
                 .containsEntry("last_name", null)
                 .containsEntry("time_zone", null)
                 .containsEntry("reminder_time", null)
+                .containsEntry("weekly_summaries_enabled", true)
                 .containsEntry("reminders_enabled", false);
     }
 

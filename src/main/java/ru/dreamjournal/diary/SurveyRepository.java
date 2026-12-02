@@ -55,11 +55,15 @@ public class SurveyRepository {
     }
 
     public List<SleepEntry> findEntries(long userId, YearMonth month) {
+        return findEntries(userId, month.atDay(1), month.atEndOfMonth());
+    }
+
+    public List<SleepEntry> findEntries(long userId, LocalDate start, LocalDate end) {
         return jdbc.sql("""
                 SELECT * FROM sleep_entries
                 WHERE telegram_user_id = :userId AND entry_date >= :start AND entry_date <= :end
                 ORDER BY entry_date
-                """).param("userId", userId).param("start", month.atDay(1)).param("end", month.atEndOfMonth())
+                """).param("userId", userId).param("start", start).param("end", end)
                 .query(ENTRY_MAPPER).list();
     }
 
