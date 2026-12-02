@@ -18,7 +18,7 @@ public class TelegramUpdateHandler {
     private static final String WELCOME = """
             Привет! Я помогу вести дневник сна 🌙
 
-            /diary — сделать запись или продолжить черновик.
+            /diary — запись в дневник.
             /calendar — календарь дневника.
             /stats — статистика месяца.
             /settings — время и настройки ежедневных напоминаний.
@@ -29,11 +29,11 @@ public class TelegramUpdateHandler {
             Дневник сна 🌙
 
             /start — подключиться к дневнику
-            /diary — сделать запись или продолжить черновик
+            /diary — запись в дневник
             /calendar — календарь, просмотр и заполнение прошлых дней
             /stats — статистика месяца
             /settings — ежедневные напоминания, время и часовой пояс
-            /cancel — отложить опрос, сохранив ответы
+            /cancel — отменить ввод настроек напоминаний
             /help — показать справку
 
             После последнего ответа запись сохранится автоматически. Изменить её можно кнопкой «Изменить».
@@ -111,7 +111,7 @@ public class TelegramUpdateHandler {
                 if (cancelledSettingsInput) {
                     settingsController.open(message.getFrom().getId(), message.getChatId());
                 } else {
-                    surveyController.pause(message.getFrom().getId(), message.getChatId());
+                    reply(message.getChatId(), "Сейчас нет ввода настроек для отмены. Запись в дневник — /diary.");
                 }
             }
             case "/settings" -> {

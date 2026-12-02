@@ -22,4 +22,8 @@ public enum BedtimeState {
     public String label() {
         return label;
     }
+
+    public static java.util.List<BedtimeState> available() {
+        return java.util.List.of(RELAXED, TENSE);
+    }
 }

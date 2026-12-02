@@ -159,11 +159,11 @@ class TelegramUpdateHandlerTest {
     }
 
     @Test
-    void cancelPausesTheQuestionnaire() {
+    void cancelOutsideSettingsDoesNotChangeTheQuestionnaire() throws Exception {
         handler.handle(message("/cancel"));
 
-        verify(surveyController).pause(42, 42);
-        verifyNoInteractions(client, registrationService);
+        assertThat(sentMessage().getText()).contains("нет ввода настроек", "/diary");
+        verifyNoInteractions(surveyController, registrationService);
     }
 
     @Test

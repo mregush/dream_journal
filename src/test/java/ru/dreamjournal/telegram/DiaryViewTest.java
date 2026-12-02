@@ -58,22 +58,21 @@ class DiaryViewTest {
     void calendarKeepsDayLabelsCompactAndShowsTodayAboveTheGrid() {
         var yesterday = entry(today.minusDays(1), SleepDuration.selected(SleepDurationRange.SEVEN_TO_EIGHT));
         var entry = entry(today, SleepDuration.selected(SleepDurationRange.SEVEN_TO_EIGHT));
-        var draft = new SurveySession(42, UUID.randomUUID(), today, "Europe/Moscow", SurveyStep.EDIT,
-                1, true, false, entry.answers());
+        var draft = new SurveySession(42, UUID.randomUUID(), today, "Europe/Moscow", SurveyStep.EDIT, 1, false, entry.answers());
 
         var screen = view.render(new SurveyResult.Calendar(period(YearMonth.from(today), List.of(yesterday, entry), draft)));
 
         assertThat(buttons(screen).stream().filter(button -> button.getCallbackData().equals("day:" + today))
-                .map(InlineKeyboardButton::getText)).containsExactly("23*");
+                .map(InlineKeyboardButton::getText)).containsExactly("23✓");
         assertThat(buttons(screen).stream().filter(button -> button.getCallbackData().equals("day:" + today.minusDays(1)))
                 .map(InlineKeyboardButton::getText)).containsExactly("22✓");
-        assertThat(screen.text()).contains("Сегодня: <b>23 ноября</b>", "✓ запись · * черновик / изменения");
+        assertThat(screen.text()).contains("Сегодня: <b>23 ноября</b>", "✓ запись");
         assertThat(buttons(screen).stream().filter(button -> button.getCallbackData().startsWith("day:"))
                 .map(InlineKeyboardButton::getText)).allSatisfy(label -> assertThat(label.length()).isLessThanOrEqualTo(3));
 
         var draftOnly = view.render(new SurveyResult.Calendar(period(YearMonth.from(today), List.of(), draft)));
         assertThat(buttons(draftOnly).stream().filter(button -> button.getCallbackData().equals("day:" + today))
-                .map(InlineKeyboardButton::getText)).containsExactly("23*");
+                .map(InlineKeyboardButton::getText)).containsExactly("23");
         var savedToday = view.render(new SurveyResult.Calendar(period(YearMonth.from(today), List.of(entry), null)));
         assertThat(buttons(savedToday).stream().filter(button -> button.getCallbackData().equals("day:" + today))
                 .map(InlineKeyboardButton::getText)).containsExactly("23✓");
@@ -111,10 +110,9 @@ class DiaryViewTest {
     void emptyDayOffersAddAndDraftDayOffersContinue() {
         var empty = view.render(new SurveyResult.Day(new DiaryDay(today, today, "Europe/Moscow", null, null)));
         assertThat(buttons(empty).stream().map(InlineKeyboardButton::getText)).contains("Добавить запись");
-        var draft = new SurveySession(42, UUID.randomUUID(), today, "Europe/Moscow", SurveyStep.DURATION,
-                1, true, false, SleepAnswers.empty().withQuality(8));
+        var draft = new SurveySession(42, UUID.randomUUID(), today, "Europe/Moscow", SurveyStep.DURATION, 1, false, SleepAnswers.empty().withQuality(8));
         var unfinished = view.render(new SurveyResult.Day(new DiaryDay(today, today, "Europe/Moscow", null, draft)));
-        assertThat(buttons(unfinished).stream().map(InlineKeyboardButton::getText)).contains("Продолжить");
+        assertThat(buttons(unfinished).stream().map(InlineKeyboardButton::getText)).contains("Добавить запись");
         assertThat(buttons(unfinished).stream().map(InlineKeyboardButton::getCallbackData)).contains("add:" + today);
     }
 
@@ -127,13 +125,13 @@ class DiaryViewTest {
         }
         var period = period(YearMonth.of(2026, 10), entries, null);
         var stats = view.render(new SurveyResult.Statistics(MonthlyStatistics.calculate(period)));
-        assertThat(stats.text()).contains("Среднее качество сна: <b>8.0</b>", "Среднее ощущение отдыха: <b>7.0</b>",
+        assertThat(stats.text()).contains("Среднее качество сна: <b>8.0</b>",
                 "Среднее число пробуждений: <b>0.0</b>",
                 "<b>Длительность сна:</b>", "12+ч — <b>1 ночь</b>",
                 "<b>Прежние записи с точной длительностью:</b>", "7ч 30 мин — <b>1 ночь</b>",
                 "<b>Состояние перед сном:</b>", "Расслабленное — <b>31 ночь</b>",
                 "Одна ночь может учитываться в нескольких состояниях.")
-                .doesNotContain("/10");
+                .doesNotContain("/10", "Среднее ощущение отдыха", "Незавершённых записей");
         var day = new DiaryDay(entries.getFirst().entryDate(), today, "Europe/Moscow", entries.getFirst(), null);
         for (var result : List.of(new SurveyResult.Calendar(period), new SurveyResult.Statistics(MonthlyStatistics.calculate(period)),
                 new SurveyResult.Day(day))) {
@@ -247,6 +245,27 @@ class DiaryViewTest {
         assertThat(DiaryCallback.parse("day:2024-02-29")).isPresent();
         assertThat(DiaryCallback.parse("t:2026-11:2").orElseThrow().page()).isEqualTo(2);
         assertThat(DiaryCallback.parse("t:2026-11").orElseThrow().page()).isZero();
+    }
+
+    @Test
+    void fivePlusAwakeningsAreShownAsALowerBoundWithoutInventingAnExactAverage() {
+        var answers = new SleepAnswers(8, SleepDuration.selected(SleepDurationRange.SIX_TO_NINE), 0,
+                java.util.Set.of(BedtimeState.RELAXED), null, null, null);
+        var entries = List.of(new SleepEntry(42, today, "Europe/Moscow", answers.withAwakeningsAtLeastFive()),
+                new SleepEntry(42, today.minusDays(1), "Europe/Moscow", answers.withAwakenings(1)),
+                new SleepEntry(42, today.minusDays(2), "Europe/Moscow", answers.withAwakenings(1)),
+                new SleepEntry(42, today.minusDays(3), "Europe/Moscow", answers.withAwakenings(2)));
+        var stats = MonthlyStatistics.calculate(period(YearMonth.from(today), entries, null));
+
+        var text = view.render(new SurveyResult.Statistics(stats)).text();
+
+        assertThat(stats.awakeningsAverageIsLowerBound()).isTrue();
+        assertThat(stats.averageAwakenings()).isEqualTo(2.25);
+        assertThat(stats.averageRest()).isNull();
+        assertThat(text).contains("Среднее число пробуждений: <b>≥ 2.2</b>", "Для ответов «5+» использована нижняя граница.")
+                .doesNotContain("ощущение отдыха", "Незавершённых записей");
+        var card = view.render(new SurveyResult.Saved(entries.getFirst(), false));
+        assertThat(card.text()).contains("Ночные пробуждения: <b>5+</b>").doesNotContain("Ощущение отдыха утром");
     }
 
     private List<InlineKeyboardButton> buttons(SurveyView.Screen screen) {

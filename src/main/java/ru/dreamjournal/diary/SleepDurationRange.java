@@ -12,7 +12,11 @@ public enum SleepDurationRange {
     EIGHT_TO_NINE("8–9"),
     NINE_TO_TEN("9–10"),
     TEN_TO_TWELVE("10–12"),
-    TWELVE_PLUS("12+");
+    TWELVE_PLUS("12+"),
+    ZERO_TO_THREE("0–3"),
+    THREE_TO_SIX("3–6"),
+    SIX_TO_NINE("6–9"),
+    NINE_PLUS("9+");
 
     private final String hours;
 
@@ -22,5 +26,9 @@ public enum SleepDurationRange {
 
     public String hours() {
         return hours;
+    }
+
+    public static java.util.List<SleepDurationRange> available() {
+        return java.util.List.of(ZERO_TO_THREE, THREE_TO_SIX, SIX_TO_NINE, NINE_PLUS);
     }
 }

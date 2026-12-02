@@ -16,6 +16,8 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 
 public class DiaryView {
 
@@ -58,9 +60,7 @@ public class DiaryView {
                 }
                 LocalDate date = period.month().atDay(day);
                 String label = Integer.toString(day);
-                if (period.hasDraft(date)) {
-                    label += "*";
-                } else if (period.hasEntry(date)) {
+                if (period.hasEntry(date)) {
                     label += "✓";
                 }
                 row.add(button(label, "day:" + date));
@@ -73,7 +73,7 @@ public class DiaryView {
                 ? "\nСегодня: " + TelegramHtml.bold(period.today().format(DAY)) : "";
         return screen("📅 <b>Ваш дневник</b>\n\n" + TelegramHtml.bold(monthName(period.month())) + today
                 + "\n\nСохранено записей: " + TelegramHtml.bold(period.entries().size())
-                + "\n\n<i>✓ запись · * черновик / изменения</i>\nВыбери день, чтобы открыть или добавить запись.", rows);
+                + "\n\n<i>✓ запись</i>\nВыбери день, чтобы открыть или добавить запись.", rows);
     }
 
     private SurveyView.Screen day(DiaryDay day) {
@@ -81,19 +81,11 @@ public class DiaryView {
         String text;
         if (day.entry() != null) {
             text = surveyView.entryText(day.entry());
-            if (day.draft() != null) {
-                text += "\n\n<i>Есть незавершённые изменения. Сохранённая запись пока не изменена.</i>";
-                rows.add(new InlineKeyboardRow(button("Продолжить изменения", "add:" + day.date())));
-            } else {
-                rows.add(new InlineKeyboardRow(button("Изменить", "e:" + day.date() + ":edit")));
-            }
+            rows.add(new InlineKeyboardRow(button("Изменить", "e:" + day.date() + ":edit")));
         } else {
             text = SurveyView.header(day.date());
             if (day.isFuture()) {
                 text += "Этот день ещё не наступил. Заполнить дневник можно за сегодняшний или прошедший день.";
-            } else if (day.draft() != null) {
-                text += "Есть незаконченная запись. Все введённые ответы сохранены.";
-                rows.add(new InlineKeyboardRow(button("Продолжить", "add:" + day.date())));
             } else {
                 text += "За этот день записи пока нет.";
                 rows.add(new InlineKeyboardRow(button("Добавить запись", "add:" + day.date())));
@@ -114,16 +106,19 @@ public class DiaryView {
         StringBuilder text = new StringBuilder("📊 <b>Статистика месяца</b>\n\n")
                 .append(TelegramHtml.bold(monthName(period.month())))
                 .append("\n\nЗаполнено дней: ").append(TelegramHtml.bold(count + " из " + stats.trackedDays()))
-                .append("\nНезавершённых записей: ").append(TelegramHtml.bold(stats.draftDays()))
                 .append("\nДней без записи: ").append(TelegramHtml.bold(stats.missingDays()));
         if (count == 0) {
             text.append("\n\nЗа этот месяц пока нет завершённых записей.");
         } else {
             text.append("\n\nСреднее качество сна: ").append(TelegramHtml.bold(average(stats.averageQuality())))
-                    .append("\nСреднее ощущение отдыха: ").append(TelegramHtml.bold(average(stats.averageRest())))
-                    .append("\nСреднее число пробуждений: ").append(TelegramHtml.bold(average(stats.averageAwakenings())))
-                    .append("\nНочей без пробуждений: ").append(TelegramHtml.bold(stats.uninterruptedNights()))
-                    .append("\n\n<b>Длительность сна:</b>");
+                    .append("\nСреднее число пробуждений: ").append(TelegramHtml.bold(stats.awakeningsAverageIsLowerBound()
+                            ? "≥ " + BigDecimal.valueOf(stats.averageAwakenings()).setScale(1, RoundingMode.FLOOR).toPlainString()
+                            : average(stats.averageAwakenings())))
+                    .append("\nНочей без пробуждений: ").append(TelegramHtml.bold(stats.uninterruptedNights()));
+            if (stats.awakeningsAverageIsLowerBound()) {
+                text.append("\n<i>Для ответов «5+» использована нижняя граница.</i>");
+            }
+            text.append("\n\n<b>Длительность сна:</b>");
             stats.durationCounts().forEach((range, nights) -> text.append("\n").append(TelegramHtml.escape(range.hours()))
                     .append("ч — ").append(TelegramHtml.bold(nightCount(nights))));
             if (!stats.legacyDurationCounts().isEmpty()) {

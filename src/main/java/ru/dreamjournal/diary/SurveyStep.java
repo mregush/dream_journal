@@ -6,7 +6,6 @@ public enum SurveyStep {
     AWAKENINGS("Ночные пробуждения"),
     BEDTIME_STATES("Состояние перед сном"),
     ACTIVITIES("Занятия перед сном"),
-    MORNING_REST("Ощущение отдыха утром"),
     DREAMS("Сновидения"),
     COMMENT("Комментарий"),
     // Read only for drafts created before automatic saving was introduced.

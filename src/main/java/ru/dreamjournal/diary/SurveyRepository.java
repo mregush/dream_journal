@@ -20,12 +20,7 @@ import java.util.stream.Collectors;
 @Repository
 public class SurveyRepository {
 
-    private static final RowMapper<SurveySession> SESSION_MAPPER = (rs, row) -> new SurveySession(
-            rs.getLong("telegram_user_id"), rs.getObject("id", UUID.class),
-            rs.getObject("entry_date", LocalDate.class), rs.getString("time_zone"),
-            SurveyStep.valueOf(rs.getString("step")), rs.getLong("revision"), rs.getBoolean("paused"),
-            rs.getBoolean("editing"), readAnswers(rs), rs.getObject("prompt_message_id", Integer.class),
-            rs.getBoolean("awaiting_other_text"));
+    private static final RowMapper<SurveySession> SESSION_MAPPER = (rs, row) -> new SurveySession(rs.getLong("telegram_user_id"), rs.getObject("id", UUID.class), rs.getObject("entry_date", LocalDate.class), rs.getString("time_zone"), SurveyStep.valueOf(rs.getString("step")), rs.getLong("revision"), rs.getBoolean("editing"), readAnswers(rs), rs.getObject("prompt_message_id", Integer.class), rs.getBoolean("awaiting_other_text"));
     private static final RowMapper<SleepEntry> ENTRY_MAPPER = (rs, row) -> new SleepEntry(
             rs.getLong("telegram_user_id"), rs.getObject("entry_date", LocalDate.class),
             rs.getString("time_zone"), readAnswers(rs));
@@ -71,15 +66,15 @@ public class SurveyRepository {
     public void saveSession(SurveySession session) {
         withAnswers(jdbc.sql("""
                 INSERT INTO survey_sessions (telegram_user_id, id, entry_date, time_zone, step, revision,
-                    paused, editing, sleep_quality, duration_minutes, duration_range, awakenings, bedtime_states,
+                    editing, sleep_quality, duration_minutes, duration_range, awakenings, bedtime_states,
                     bedtime_activities, morning_rest, comment, prompt_message_id, dreams, activity_choices, awaiting_other_text,
-                    other_bedtime_state)
-                VALUES (:userId, :id, :date, :zone, :step, :revision, :paused, :editing,
+                    other_bedtime_state, awakenings_at_least)
+                VALUES (:userId, :id, :date, :zone, :step, :revision, :editing,
                     :quality, :duration, :durationRange, :awakenings, string_to_array(:states, ','), :activities, :rest,
-                    :comment, :promptMessageId, :dreams, string_to_array(:activityChoices, ','), :awaitingOtherText, :otherState)
+                    :comment, :promptMessageId, :dreams, string_to_array(:activityChoices, ','), :awaitingOtherText, :otherState, :awakeningsAtLeast)
                 ON CONFLICT (telegram_user_id) DO UPDATE SET
                     id = EXCLUDED.id, entry_date = EXCLUDED.entry_date, time_zone = EXCLUDED.time_zone,
-                    step = EXCLUDED.step, revision = EXCLUDED.revision, paused = EXCLUDED.paused,
+                    step = EXCLUDED.step, revision = EXCLUDED.revision,
                     editing = EXCLUDED.editing, sleep_quality = EXCLUDED.sleep_quality,
                     duration_minutes = EXCLUDED.duration_minutes, duration_range = EXCLUDED.duration_range,
                     awakenings = EXCLUDED.awakenings,
@@ -89,11 +84,12 @@ public class SurveyRepository {
                     dreams = EXCLUDED.dreams, activity_choices = EXCLUDED.activity_choices,
                     awaiting_other_text = EXCLUDED.awaiting_other_text,
                     other_bedtime_state = EXCLUDED.other_bedtime_state,
+                    awakenings_at_least = EXCLUDED.awakenings_at_least,
                     updated_at = CURRENT_TIMESTAMP
                 """), session.answers())
                 .param("userId", session.userId()).param("id", session.id()).param("date", session.entryDate())
                 .param("zone", session.timeZone()).param("step", session.step().name())
-                .param("revision", session.revision()).param("paused", session.paused())
+                .param("revision", session.revision())
                 .param("editing", session.editing()).param("promptMessageId", session.promptMessageId())
                 .param("awaitingOtherText", session.awaitingOtherText()).update();
     }
@@ -101,7 +97,7 @@ public class SurveyRepository {
     public void recordPrompt(long userId, UUID sessionId, long revision, int messageId) {
         jdbc.sql("""
                 UPDATE survey_sessions SET prompt_message_id = :messageId
-                WHERE telegram_user_id = :userId AND id = :sessionId AND revision = :revision AND NOT paused
+                WHERE telegram_user_id = :userId AND id = :sessionId AND revision = :revision
                 """).param("messageId", messageId).param("userId", userId)
                 .param("sessionId", sessionId).param("revision", revision).update();
     }
@@ -110,9 +106,9 @@ public class SurveyRepository {
         withAnswers(jdbc.sql("""
                 INSERT INTO sleep_entries (telegram_user_id, entry_date, time_zone, questionnaire_version,
                     sleep_quality, duration_minutes, duration_range, awakenings, bedtime_states, bedtime_activities,
-                    morning_rest, comment, dreams, activity_choices, other_bedtime_state)
-                VALUES (:userId, :date, :zone, 4, :quality, :duration, :durationRange, :awakenings,
-                    string_to_array(:states, ','), :activities, :rest, :comment, :dreams, string_to_array(:activityChoices, ','), :otherState)
+                    morning_rest, comment, dreams, activity_choices, other_bedtime_state, awakenings_at_least)
+                VALUES (:userId, :date, :zone, 5, :quality, :duration, :durationRange, :awakenings,
+                    string_to_array(:states, ','), :activities, :rest, :comment, :dreams, string_to_array(:activityChoices, ','), :otherState, :awakeningsAtLeast)
                 ON CONFLICT (telegram_user_id, entry_date) DO UPDATE SET
                     time_zone = EXCLUDED.time_zone, questionnaire_version = EXCLUDED.questionnaire_version,
                     sleep_quality = EXCLUDED.sleep_quality, duration_minutes = EXCLUDED.duration_minutes,
@@ -121,6 +117,7 @@ public class SurveyRepository {
                     bedtime_activities = EXCLUDED.bedtime_activities, morning_rest = EXCLUDED.morning_rest,
                     comment = EXCLUDED.comment, dreams = EXCLUDED.dreams, activity_choices = EXCLUDED.activity_choices,
                     other_bedtime_state = EXCLUDED.other_bedtime_state,
+                    awakenings_at_least = EXCLUDED.awakenings_at_least,
                     updated_at = CURRENT_TIMESTAMP
                 """), entry.answers())
                 .param("userId", entry.userId()).param("date", entry.entryDate()).param("zone", entry.timeZone())
@@ -141,7 +138,7 @@ public class SurveyRepository {
                 .param("activities", answers.activities()).param("rest", answers.morningRest())
                 .param("comment", answers.comment()).param("dreams", answers.dreams())
                 .param("activityChoices", answers.activityChoices().stream().map(Enum::name).collect(Collectors.joining(",")))
-                .param("otherState", answers.otherBedtimeState());
+                .param("otherState", answers.otherBedtimeState()).param("awakeningsAtLeast", answers.awakeningsAtLeast());
     }
 
     private static SleepAnswers readAnswers(ResultSet rs) throws SQLException {
@@ -154,7 +151,7 @@ public class SurveyRepository {
                 duration, rs.getObject("awakenings", Integer.class),
                 states, rs.getString("bedtime_activities"), rs.getObject("morning_rest", Integer.class),
                 rs.getString("comment"), rs.getString("dreams"), readChoices(rs, "activity_choices", BedtimeActivity.class),
-                rs.getString("other_bedtime_state"));
+                rs.getString("other_bedtime_state"), rs.getBoolean("awakenings_at_least"));
     }
 
     private static <E extends Enum<E>> Set<E> readChoices(ResultSet rs, String column, Class<E> type) throws SQLException {

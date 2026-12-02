@@ -55,7 +55,7 @@ public class SurveyService {
             if (session.step() == SurveyStep.REVIEW) {
                 return save(session, session.answers(), null);
             }
-            var resumed = session.change(session.step(), session.answers(), session.editing(), false);
+            var resumed = session.change(session.step(), session.answers(), session.editing());
             repository.saveSession(resumed);
             return new SurveyResult.Draft(resumed, requested != null && !requested.equals(session.entryDate())
                     ? existingDraftHint(session) : null);
@@ -66,8 +66,7 @@ public class SurveyService {
         if (entry.isPresent()) {
             return new SurveyResult.Saved(entry.get(), false);
         }
-        return persist(new SurveySession(userId, UUID.randomUUID(), date, zone.getId(), SurveyStep.QUALITY,
-                0, false, false, SleepAnswers.empty()));
+        return persist(new SurveySession(userId, UUID.randomUUID(), date, zone.getId(), SurveyStep.QUALITY, 0, false, SleepAnswers.empty()));
     }
 
     @Transactional
@@ -76,7 +75,7 @@ public class SurveyService {
             return new SurveyResult.Notice(NO_DRAFT);
         }
         var draft = repository.findSession(userId);
-        if (draft.isEmpty() || draft.get().paused()) {
+        if (draft.isEmpty()) {
             return new SurveyResult.Notice(NO_DRAFT);
         }
         var session = draft.get();
@@ -84,11 +83,11 @@ public class SurveyService {
         if (session.step().supportsOtherText() && session.awaitingOtherText()) {
             int limit = session.step() == SurveyStep.BEDTIME_STATES ? BedtimeState.OTHER_TEXT_MAX_LENGTH : 1000;
             if (value.isBlank() || value.length() > limit) {
-                return invalid(session, "Напиши от 1 до " + limit + " символов или нажми «Назад», чтобы вернуться к выбору.");
+                return invalid(session, "Напиши от 1 до " + limit + " символов или выбери готовые варианты и нажми «Готово».");
             }
             var answers = session.step() == SurveyStep.BEDTIME_STATES
                     ? session.answers().withOtherBedtimeState(value) : session.answers().withActivities(value);
-            return persist(session.change(session.step(), answers, session.editing(), false).withOtherText(false));
+            return persist(session.change(session.step(), answers, session.editing()).withOtherText(false));
         }
         if (session.step() == SurveyStep.DREAMS || session.step() == SurveyStep.COMMENT) {
             if (value.isBlank() || value.length() > 1000) {
@@ -118,41 +117,27 @@ public class SurveyService {
         }
         var session = draft.get();
         var input = callback.get();
-        if (session.paused() || !session.id().equals(input.sessionId()) || session.revision() != input.revision()) {
+        if (!session.id().equals(input.sessionId()) || session.revision() != input.revision()) {
             return new SurveyResult.Notice(STALE);
         }
         String action = input.action();
         if (session.step() == SurveyStep.REVIEW) {
             return save(session, session.answers(), null);
         }
-        if (action.equals("pause")) {
-            return pauseSession(session);
-        }
-        if (action.equals("back")) {
-            if (session.step().supportsOtherText() && session.awaitingOtherText()) {
-                return persist(session.change(session.step(), session.answers(), session.editing(), false).withOtherText(false));
-            }
-            if (session.step() == SurveyStep.EDIT) {
-                repository.deleteSession(userId);
-                return repository.findEntry(userId, session.entryDate()).<SurveyResult>map(entry -> new SurveyResult.Saved(entry, false))
-                        .orElseGet(() -> new SurveyResult.Notice(NO_DRAFT));
-            }
-            SurveyStep previous = session.editing() ? SurveyStep.EDIT
-                    : SurveyStep.values()[Math.max(0, session.step().ordinal() - 1)];
-            return persist(session.change(previous, session.answers(), false, false));
-        }
-        if (action.matches("edit[0-7]") && session.step() == SurveyStep.EDIT) {
+        if (action.matches("edit[0-6]") && session.step() == SurveyStep.EDIT) {
             var step = SurveyStep.values()[action.charAt(4) - '0'];
-            return persist(session.change(step, session.answers(), true, false));
+            return persist(session.change(step, session.answers(), true));
         }
         if (action.equals("keep") && ((session.step() == SurveyStep.ACTIVITIES && session.answers().activitiesSummary() != null)
                 || (session.step() == SurveyStep.DREAMS && session.answers().dreams() != null)
                 || (session.step() == SurveyStep.COMMENT && session.answers().comment() != null))) {
             return advance(session, session.answers());
         }
-        if (session.step() == SurveyStep.DURATION && action.matches("d(?:[0-9]|1[01])")) {
-            var range = SleepDurationRange.values()[Integer.parseInt(action.substring(1))];
-            return advance(session, session.answers().withDuration(range));
+        if (session.step() == SurveyStep.DURATION && action.matches("d[0-9]{1,2}")) {
+            int index = Integer.parseInt(action.substring(1));
+            if (index < SleepDurationRange.values().length && SleepDurationRange.available().contains(SleepDurationRange.values()[index])) {
+                return advance(session, session.answers().withDuration(SleepDurationRange.values()[index]));
+            }
         }
         if (action.equals("skip")) {
             if (session.step() == SurveyStep.ACTIVITIES) {
@@ -167,18 +152,20 @@ public class SurveyService {
         }
         if (session.step().supportsOtherText()) {
             if (action.equals("other")) {
-                return persist(session.change(session.step(), session.answers(), session.editing(), false).withOtherText(true));
+                return persist(session.change(session.step(), session.answers(), session.editing()).withOtherText(true));
             }
             if (action.equals("clearother")) {
                 var answers = session.step() == SurveyStep.BEDTIME_STATES
                         ? session.answers().withOtherBedtimeState(null) : session.answers().withActivities(null);
-                return persist(session.change(session.step(), answers, session.editing(), false).withOtherText(false));
+                return persist(session.change(session.step(), answers, session.editing()).withOtherText(false));
             }
         }
         if (session.step() == SurveyStep.BEDTIME_STATES) {
             if (action.matches("state[0-8]")) {
-                var answers = session.answers().toggle(BedtimeState.values()[action.charAt(5) - '0']);
-                return persist(session.change(session.step(), answers, session.editing(), false));
+                var state = BedtimeState.values()[action.charAt(5) - '0'];
+                if (BedtimeState.available().contains(state)) {
+                    return persist(session.change(session.step(), session.answers().toggle(state), session.editing()));
+                }
             }
             if (action.equals("done")) {
                 return !session.answers().hasBedtimeState()
@@ -188,14 +175,19 @@ public class SurveyService {
         }
         if (session.step() == SurveyStep.ACTIVITIES) {
             if (action.matches("activity[0-6]")) {
-                var answers = session.answers().toggleActivity(BedtimeActivity.values()[action.charAt(8) - '0']);
-                return persist(session.change(session.step(), answers, session.editing(), false));
+                var activity = BedtimeActivity.values()[action.charAt(8) - '0'];
+                if (BedtimeActivity.available().contains(activity)) {
+                    return persist(session.change(session.step(), session.answers().toggleActivity(activity), session.editing()));
+                }
             }
             if (action.equals("done")) {
                 return session.answers().activitiesSummary() == null
                         ? invalid(session, "Выбери хотя бы одно занятие, добавь свой вариант через «Другое» или пропусти вопрос.")
                         : advance(session, session.answers());
             }
+        }
+        if (session.step() == SurveyStep.AWAKENINGS && action.equals("a5plus")) {
+            return advance(session, session.answers().withAwakeningsAtLeastFive());
         }
         if (action.matches("v(?:[0-9]|10)")) {
             int value = Integer.parseInt(action.substring(1));
@@ -206,26 +198,14 @@ public class SurveyService {
                     }
                 }
                 case AWAKENINGS -> {
-                    return advance(session, session.answers().withAwakenings(value));
-                }
-                case MORNING_REST -> {
-                    if (value >= 1) {
-                        return advance(session, session.answers().withMorningRest(value));
+                    if (value <= 4) {
+                        return advance(session, session.answers().withAwakenings(value));
                     }
                 }
                 default -> { }
             }
         }
         return invalid(session, "Выбери доступное действие под текущим вопросом.");
-    }
-
-    @Transactional
-    public SurveyResult pause(long userId) {
-        if (repository.lockUser(userId).isEmpty()) {
-            return new SurveyResult.Notice(NO_DRAFT);
-        }
-        return repository.findSession(userId).map(this::pauseSession)
-                .orElseGet(() -> new SurveyResult.Notice(NO_DRAFT));
     }
 
     @Transactional
@@ -260,12 +240,11 @@ public class SurveyService {
             if (session.step() == SurveyStep.REVIEW) {
                 return save(session, session.answers(), null);
             }
-            var resumed = session.change(session.step(), session.answers(), session.editing(), false);
+            var resumed = session.change(session.step(), session.answers(), session.editing());
             repository.saveSession(resumed);
             return new SurveyResult.Draft(resumed, existingDraftHint(session));
         }
-        return repository.findEntry(userId, date).<SurveyResult>map(entry -> persist(new SurveySession(
-                userId, UUID.randomUUID(), date, entry.timeZone(), SurveyStep.EDIT, 0, false, false, entry.answers())))
+        return repository.findEntry(userId, date).<SurveyResult>map(entry -> persist(new SurveySession(userId, UUID.randomUUID(), date, entry.timeZone(), SurveyStep.EDIT, 0, false, entry.answers())))
                 .orElseGet(() -> new SurveyResult.Notice(STALE));
     }
 
@@ -275,7 +254,7 @@ public class SurveyService {
             return save(session, answers, answered);
         }
         SurveyStep next = SurveyStep.values()[session.step().ordinal() + 1];
-        SurveySession updated = session.change(next, answers, false, false);
+        SurveySession updated = session.change(next, answers, false);
         repository.saveSession(updated);
         return new SurveyResult.Draft(updated, null, answered);
     }
@@ -293,11 +272,6 @@ public class SurveyService {
     private SurveyResult.Draft persist(SurveySession session) {
         repository.saveSession(session);
         return new SurveyResult.Draft(session);
-    }
-
-    private SurveyResult pauseSession(SurveySession session) {
-        repository.saveSession(session.change(session.step(), session.answers(), session.editing(), true));
-        return new SurveyResult.Notice("Опрос отложен, черновик сохранён. Продолжить — /diary.");
     }
 
     private SurveyResult invalid(SurveySession session, String hint) {

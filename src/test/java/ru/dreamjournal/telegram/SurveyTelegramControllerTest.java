@@ -78,8 +78,7 @@ class SurveyTelegramControllerTest {
     void multiSelectUpdatesTheExistingMessageAndKeyboard() throws Exception {
         SurveySession session = session(SurveyStep.BEDTIME_STATES);
         String data = SurveyCallback.data(session, "state0");
-        when(service.action(42, data)).thenReturn(new SurveyResult.Draft(session.change(
-                SurveyStep.BEDTIME_STATES, session.answers().toggle(BedtimeState.RELAXED), false, false)));
+        when(service.action(42, data)).thenReturn(new SurveyResult.Draft(session.change(SurveyStep.BEDTIME_STATES, session.answers().toggle(BedtimeState.RELAXED), false)));
 
         controller.callback(42, 42, 10, "query", data);
 
@@ -96,8 +95,7 @@ class SurveyTelegramControllerTest {
         SurveySession session = session(SurveyStep.QUALITY);
         String data = SurveyCallback.data(session, "v8");
         var answers = session.answers().withQuality(8);
-        when(service.action(42, data)).thenReturn(new SurveyResult.Draft(session.change(
-                SurveyStep.DURATION, answers, false, false), null, new SurveyResult.AnsweredQuestion(session, answers)));
+        when(service.action(42, data)).thenReturn(new SurveyResult.Draft(session.change(SurveyStep.DURATION, answers, false), null, new SurveyResult.AnsweredQuestion(session, answers)));
 
         controller.callback(42, 42, 10, "query", data);
 
@@ -119,7 +117,7 @@ class SurveyTelegramControllerTest {
     void textAnswerUpdatesThePersistedQuestionMessageAndRemembersTheNextPrompt() throws Exception {
         SurveySession question = session(SurveyStep.DREAMS).withPromptMessageId(10);
         var answers = question.answers().withDreams("Читал <книгу> & слушал музыку");
-        SurveySession next = question.change(SurveyStep.COMMENT, answers, false, false);
+        SurveySession next = question.change(SurveyStep.COMMENT, answers, false);
         when(service.answerText(42, "Читал <книгу> & слушал музыку")).thenReturn(new SurveyResult.Draft(next,
                 null, new SurveyResult.AnsweredQuestion(question, answers)));
         Message delivered = new Message();
@@ -164,8 +162,7 @@ class SurveyTelegramControllerTest {
     void failedEditFallsBackToSendingThePersistedCurrentStep() throws Exception {
         SurveySession session = session(SurveyStep.BEDTIME_STATES);
         String data = SurveyCallback.data(session, "state0");
-        when(service.action(42, data)).thenReturn(new SurveyResult.Draft(session.change(
-                SurveyStep.BEDTIME_STATES, session.answers().toggle(BedtimeState.RELAXED), false, false)));
+        when(service.action(42, data)).thenReturn(new SurveyResult.Draft(session.change(SurveyStep.BEDTIME_STATES, session.answers().toggle(BedtimeState.RELAXED), false)));
         doAnswer(call -> {
             if (call.getArgument(0) instanceof EditMessageText) {
                 throw new TelegramApiException("unavailable");
@@ -187,7 +184,7 @@ class SurveyTelegramControllerTest {
         var answers = session.answers().withQuality(8);
         var answered = new SurveyResult.AnsweredQuestion(session, answers);
         SurveyResult result = saved ? new SurveyResult.Saved(new SleepEntry(42, session.entryDate(), session.timeZone(), answers), true, answered)
-                : new SurveyResult.Draft(session.change(SurveyStep.DURATION, answers, false, false), null, answered);
+                : new SurveyResult.Draft(session.change(SurveyStep.DURATION, answers, false), null, answered);
         when(service.action(42, data)).thenReturn(result);
         doAnswer(call -> {
             if (call.getArgument(0) instanceof SendMessage) {
@@ -214,8 +211,7 @@ class SurveyTelegramControllerTest {
         var session = session(SurveyStep.QUALITY);
         String data = SurveyCallback.data(session, "v8");
         var answers = session.answers().withQuality(8);
-        when(service.action(42, data)).thenReturn(new SurveyResult.Draft(session.change(
-                SurveyStep.DURATION, answers, false, false), null, new SurveyResult.AnsweredQuestion(session, answers)));
+        when(service.action(42, data)).thenReturn(new SurveyResult.Draft(session.change(SurveyStep.DURATION, answers, false), null, new SurveyResult.AnsweredQuestion(session, answers)));
         doAnswer(call -> {
             if (call.getArgument(0) instanceof EditMessageText) {
                 throw new TelegramApiException("unavailable");
@@ -269,8 +265,7 @@ class SurveyTelegramControllerTest {
     @Test
     void addingFromCalendarStartsTheQuestionnaireForTheSelectedDate() throws Exception {
         LocalDate date = LocalDate.of(2026, 10, 25);
-        when(service.openDate(42, date)).thenReturn(new SurveyResult.Draft(new SurveySession(42, UUID.randomUUID(),
-                date, "Europe/Moscow", SurveyStep.QUALITY, 0, false, false, SleepAnswers.empty())));
+        when(service.openDate(42, date)).thenReturn(new SurveyResult.Draft(new SurveySession(42, UUID.randomUUID(), date, "Europe/Moscow", SurveyStep.QUALITY, 0, false, SleepAnswers.empty())));
 
         controller.callback(42, 42, 10, "query", "add:2026-10-25");
 
@@ -286,7 +281,7 @@ class SurveyTelegramControllerTest {
         var question = session(step).withPromptMessageId(10).withOtherText(true);
         var answers = step == SurveyStep.BEDTIME_STATES ? question.answers().withOtherBedtimeState("Читал <книгу>")
                 : question.answers().withActivities("Читал <книгу>");
-        var answered = question.change(step, answers, false, false)
+        var answered = question.change(step, answers, false)
                 .withOtherText(false);
         when(service.answerText(42, "Читал <книгу>")).thenReturn(new SurveyResult.Draft(answered));
 
@@ -305,7 +300,7 @@ class SurveyTelegramControllerTest {
     void otherButtonEditsTheSameQuestionToShowInputInstructions(SurveyStep step) throws Exception {
         var question = session(step);
         String data = SurveyCallback.data(question, "other");
-        when(service.action(42, data)).thenReturn(new SurveyResult.Draft(question.change(step, question.answers(), false, false)
+        when(service.action(42, data)).thenReturn(new SurveyResult.Draft(question.change(step, question.answers(), false)
                 .withOtherText(true)));
 
         controller.callback(42, 42, 10, "query", data);
@@ -319,8 +314,7 @@ class SurveyTelegramControllerTest {
     void selectingAnActivityUpdatesTheExistingKeyboard() throws Exception {
         var question = session(SurveyStep.ACTIVITIES);
         String data = SurveyCallback.data(question, "activity0");
-        when(service.action(42, data)).thenReturn(new SurveyResult.Draft(question.change(question.step(),
-                question.answers().toggleActivity(BedtimeActivity.READING), false, false)));
+        when(service.action(42, data)).thenReturn(new SurveyResult.Draft(question.change(question.step(), question.answers().toggleActivity(BedtimeActivity.READING), false)));
 
         controller.callback(42, 42, 10, "query", data);
 
@@ -352,7 +346,6 @@ class SurveyTelegramControllerTest {
     }
 
     private SurveySession session(SurveyStep step) {
-        return new SurveySession(42, UUID.randomUUID(), LocalDate.of(2026, 11, 23), "Europe/Moscow",
-                step, 0, false, false, SleepAnswers.empty());
+        return new SurveySession(42, UUID.randomUUID(), LocalDate.of(2026, 11, 23), "Europe/Moscow", step, 0, false, SleepAnswers.empty());
     }
 }

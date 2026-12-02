@@ -4,6 +4,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.flywaydb.core.Flyway;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -61,7 +62,7 @@ class SurveyIntegrationTest {
     }
 
     @Test
-    void completesAllEightQuestionsAndAutomaticallySavesAfterTheLastAnswer() {
+    void completesAllSevenQuestionsAndAutomaticallySavesAfterTheLastAnswer() {
         SurveySession comment = comment();
         assertThat(comment.step()).isEqualTo(SurveyStep.COMMENT);
         assertThat(repository.findEntry(42, comment.entryDate())).isEmpty();
@@ -75,16 +76,16 @@ class SurveyIntegrationTest {
         assertThat(entry.answers()).isEqualTo(comment.answers().withComment("Проснулся без будильника"));
         assertThat(result.answeredQuestion().question().promptMessageId()).isEqualTo(701);
         assertThat(entry.answers().quality()).isEqualTo(8);
-        assertThat(entry.answers().duration()).isEqualTo(SleepDuration.selected(SleepDurationRange.SEVEN_TO_EIGHT));
+        assertThat(entry.answers().duration()).isEqualTo(SleepDuration.selected(SleepDurationRange.SIX_TO_NINE));
         assertThat(jdbc.sql("SELECT duration_minutes, duration_range FROM sleep_entries WHERE telegram_user_id = 42")
                 .query().singleRow()).containsEntry("duration_minutes", null)
-                .containsEntry("duration_range", "SEVEN_TO_EIGHT");
+                .containsEntry("duration_range", "SIX_TO_NINE");
         assertThat(entry.answers().awakenings()).isEqualTo(2);
-        assertThat(entry.answers().bedtimeStates()).containsExactly(BedtimeState.RELAXED, BedtimeState.TIRED);
+        assertThat(entry.answers().bedtimeStates()).containsExactly(BedtimeState.RELAXED, BedtimeState.TENSE);
         assertThat(entry.answers().activities()).isEqualTo("Читал книгу и переписывался с @friend");
-        assertThat(entry.answers().activityChoices()).containsExactly(BedtimeActivity.READING, BedtimeActivity.MUSIC);
+        assertThat(entry.answers().activityChoices()).containsExactly(BedtimeActivity.READING, BedtimeActivity.SCROLLING);
         assertThat(entry.answers().dreams()).isEqualTo("Летал над городом");
-        assertThat(entry.answers().morningRest()).isEqualTo(9);
+        assertThat(entry.answers().morningRest()).isNull();
         assertThat(entry.answers().comment()).isEqualTo("Проснулся без будильника");
         assertThat(repository.findSession(42)).isEmpty();
         assertThat(service.open(42)).isEqualTo(new SurveyResult.Saved(entry, false));
@@ -136,23 +137,18 @@ class SurveyIntegrationTest {
         assertThat(accepted.session().awaitingOtherText()).isFalse();
         var next = (SurveyResult.Draft) service.action(42, SurveyCallback.data(accepted.session(), "done"));
         assertThat(next.answeredQuestion().question().promptMessageId()).isEqualTo(201);
-        assertThat(next.session().step()).isEqualTo(SurveyStep.MORNING_REST);
+        assertThat(next.session().step()).isEqualTo(SurveyStep.DREAMS);
         assertThat(repository.findSession(42).orElseThrow().promptMessageId()).isNull();
     }
 
     @Test
-    void pausePreservesAnswersAndInvalidatesOldButtonsUntilResume() {
+    void removedPauseAndBackActionsDoNotChangeTheForm() {
         SurveySession session = click(draft(service.open(42)), "v7");
-
-        assertThat(service.pause(42)).isInstanceOf(SurveyResult.Notice.class);
-        assertThat(repository.findSession(42).orElseThrow().paused()).isTrue();
-        assertThat(service.action(42, SurveyCallback.data(session, "back"))).isInstanceOf(SurveyResult.Notice.class);
-        assertThat(service.answerText(42, "8:00")).isInstanceOf(SurveyResult.Notice.class);
-
-        SurveySession resumed = draft(service.open(42));
-        assertThat(resumed.paused()).isFalse();
-        assertThat(resumed.step()).isEqualTo(SurveyStep.DURATION);
-        assertThat(resumed.answers().quality()).isEqualTo(7);
+        for (String action : new String[]{"pause", "back"}) {
+            assertThat(draft(service.action(42, SurveyCallback.data(session, action)))).isEqualTo(session);
+        }
+        assertThat(draft(service.answerText(42, "8:00"))).isEqualTo(session);
+        assertThat(repository.findSession(42)).contains(session);
     }
 
     @Test
@@ -182,7 +178,7 @@ class SurveyIntegrationTest {
     }
 
     @ParameterizedTest
-    @EnumSource(SleepDurationRange.class)
+    @EnumSource(value = SleepDurationRange.class, names = {"ZERO_TO_THREE", "THREE_TO_SIX", "SIX_TO_NINE", "NINE_PLUS"})
     void acceptsAndPersistsEveryDurationRangeWithoutInventingExactMinutes(SleepDurationRange range) {
         SurveySession session = click(draft(service.open(42)), "v8");
 
@@ -204,7 +200,7 @@ class SurveyIntegrationTest {
             assertThat(draft(result)).isEqualTo(duration);
             assertThat(((SurveyResult.Draft) result).hint()).isNotBlank();
         }
-        for (String action : new String[]{"d12", "d012", "v7", "keep"}) {
+        for (String action : new String[]{"d16", "d012", "v7", "keep", "d7"}) {
             assertThat(click(duration, action)).isEqualTo(duration);
         }
         assertThat(service.action(42, SurveyCallback.data(duration, "d-1"))).isInstanceOf(SurveyResult.Notice.class);
@@ -217,15 +213,15 @@ class SurveyIntegrationTest {
         assertThat(draft(service.action(42, SurveyCallback.data(states, "done")))).isEqualTo(states);
 
         states = click(states, "state0");
-        states = click(states, "state2");
-        assertThat(states.answers().bedtimeStates()).containsExactly(BedtimeState.RELAXED, BedtimeState.STRESS);
+        states = click(states, "state1");
+        assertThat(states.answers().bedtimeStates()).containsExactly(BedtimeState.RELAXED, BedtimeState.TENSE);
         states = click(states, "state0");
-        assertThat(states.answers().bedtimeStates()).containsExactly(BedtimeState.STRESS);
+        assertThat(states.answers().bedtimeStates()).containsExactly(BedtimeState.TENSE);
         assertThat(click(states, "done").step()).isEqualTo(SurveyStep.ACTIVITIES);
     }
 
     @ParameterizedTest
-    @EnumSource(BedtimeState.class)
+    @EnumSource(value = BedtimeState.class, names = {"RELAXED", "TENSE"})
     void acceptsAndPersistsEveryBedtimeStateIncludingTheNewOptions(BedtimeState state) {
         var first = states();
         var selected = click(first, "state" + state.ordinal());
@@ -236,10 +232,9 @@ class SurveyIntegrationTest {
     }
 
     @Test
-    void customStateAloneSurvivesPauseAndIsSavedInTheEntryAndCountedInStatistics() {
+    void customStateAloneSurvivesReopeningAndIsSavedInTheEntryAndCountedInStatistics() {
         var question = click(states(), "other");
         service.recordPrompt(question, 501);
-        service.pause(42);
         var resumed = draft(service.open(42));
         assertThat(resumed.awaitingOtherText()).isTrue();
         assertThat(new SurveyRepository(jdbc).findSession(42)).contains(resumed);
@@ -252,7 +247,6 @@ class SurveyIntegrationTest {
         assertThat(next.answeredQuestion().question().promptMessageId()).isEqualTo(501);
         assertThat(next.answeredQuestion().answers().statesSummary()).isEqualTo("Другое: Предвкушение <поездки> & радость");
         var session = click(next.session(), "skip");
-        session = click(session, "v8");
         session = click(session, "skip");
         var saved = (SurveyResult.Saved) service.action(42, SurveyCallback.data(session, "skip"));
         var entry = new SurveyRepository(jdbc).findEntry(42, saved.entry().entryDate()).orElseThrow();
@@ -269,7 +263,7 @@ class SurveyIntegrationTest {
     void customStateRequiresOtherButtonValidatesLengthAndCanBeRemovedWithoutClearingChoices() {
         var question = states();
         assertThat(draft(service.answerText(42, "Предвкушение"))).isEqualTo(question);
-        question = click(question, "state4");
+        question = click(question, "state1");
         question = click(question, "other");
         for (String invalid : new String[]{" ", "a".repeat(201)}) {
             assertThat(draft(service.answerText(42, invalid))).isEqualTo(question);
@@ -277,14 +271,14 @@ class SurveyIntegrationTest {
         question = draft(service.answerText(42, "a".repeat(200)));
         assertThat(question.answers().otherBedtimeState()).hasSize(200);
         question = click(question, "other");
-        question = click(question, "back");
+        assertThat(click(question, "back")).isEqualTo(question);
         assertThat(question.step()).isEqualTo(SurveyStep.BEDTIME_STATES);
-        assertThat(question.awaitingOtherText()).isFalse();
+        assertThat(question.awaitingOtherText()).isTrue();
         assertThat(question.answers().otherBedtimeState()).hasSize(200);
         question = click(question, "clearother");
         assertThat(question.answers().otherBedtimeState()).isNull();
-        assertThat(question.answers().bedtimeStates()).containsExactly(BedtimeState.ANXIOUS);
-        question = click(question, "state4");
+        assertThat(question.answers().bedtimeStates()).containsExactly(BedtimeState.TENSE);
+        question = click(question, "state1");
         assertThat(click(question, "done")).isEqualTo(question);
     }
 
@@ -295,14 +289,13 @@ class SurveyIntegrationTest {
         var original = repository.findEntry(42, comment.entryDate()).orElseThrow();
         String editCommand = "e:" + comment.entryDate() + ":edit";
         var edit = click(draft(service.action(42, editCommand)), "edit3");
-        edit = click(edit, "state7");
         edit = click(edit, "other");
         edit = draft(service.answerText(42, "Предвкушение"));
         assertThat(repository.findEntry(42, comment.entryDate())).contains(original);
         assertThat(service.action(42, SurveyCallback.data(edit, "done"))).isInstanceOf(SurveyResult.Saved.class);
         var updated = repository.findEntry(42, comment.entryDate()).orElseThrow();
         assertThat(updated.answers().otherBedtimeState()).isEqualTo("Предвкушение");
-        assertThat(updated.answers().bedtimeStates()).contains(BedtimeState.HAPPY);
+        assertThat(updated.answers().bedtimeStates()).contains(BedtimeState.TENSE);
         assertThat(updated.answers().activities()).isEqualTo(original.answers().activities());
         edit = click(draft(service.action(42, editCommand)), "edit4");
         edit = click(edit, "other");
@@ -319,7 +312,7 @@ class SurveyIntegrationTest {
     }
 
     @ParameterizedTest
-    @EnumSource(BedtimeActivity.class)
+    @EnumSource(value = BedtimeActivity.class, names = {"READING", "WALK", "WORK", "SCROLLING"})
     void activityButtonsToggleAndPersistEveryOption(BedtimeActivity activity) {
         var activities = click(click(states(), "state0"), "done");
         String action = "activity" + activity.ordinal();
@@ -332,35 +325,34 @@ class SurveyIntegrationTest {
     }
 
     @Test
-    void otherActivityInputSurvivesPauseAndKeepsSelectedActivitiesUntilDone() {
+    void otherActivityInputSurvivesReopeningAndKeepsSelectedActivitiesUntilDone() {
         var activities = click(click(states(), "state0"), "done");
         assertThat(draft(service.answerText(42, "Кино"))).isEqualTo(activities);
         assertThat(click(activities, "done")).isEqualTo(activities);
         activities = click(activities, "activity0");
-        activities = click(activities, "activity5");
+        activities = click(activities, "activity6");
         activities = click(activities, "other");
-        service.pause(42);
         var resumed = draft(service.open(42));
         assertThat(resumed.awaitingOtherText()).isTrue();
         assertThat(new SurveyRepository(jdbc).findSession(42)).contains(resumed);
         var answered = draft(service.answerText(42, "Чай и разговор"));
         assertThat(answered.awaitingOtherText()).isFalse();
-        assertThat(answered.answers().activityChoices()).containsExactly(BedtimeActivity.READING, BedtimeActivity.MUSIC);
-        assertThat(answered.answers().activitiesSummary()).isEqualTo("Чтение, Музыка\nДругое: Чай и разговор");
+        assertThat(answered.answers().activityChoices()).containsExactly(BedtimeActivity.READING, BedtimeActivity.SCROLLING);
+        assertThat(answered.answers().activitiesSummary()).isEqualTo("Чтение, Скроллинг\nДругое: Чай и разговор");
         answered = click(answered, "clearother");
         assertThat(answered.answers().activities()).isNull();
         assertThat(answered.answers().activityChoices()).hasSize(2);
-        assertThat(click(answered, "done").step()).isEqualTo(SurveyStep.MORNING_REST);
+        assertThat(click(answered, "done").step()).isEqualTo(SurveyStep.DREAMS);
     }
 
     @Test
-    void skippingActivitiesClearsChoicesAndCustomTextAndBackCancelsOnlyCustomInput() {
+    void skippingActivitiesClearsChoicesAndCustomText() {
         var activities = click(click(states(), "state0"), "done");
         activities = click(activities, "activity3");
         activities = click(activities, "other");
         activities = draft(service.answerText(42, "Кино"));
         activities = click(activities, "other");
-        activities = click(activities, "back");
+        activities = click(activities, "clearother");
         assertThat(activities.step()).isEqualTo(SurveyStep.ACTIVITIES);
         assertThat(activities.awaitingOtherText()).isFalse();
         var next = click(activities, "skip");
@@ -373,7 +365,6 @@ class SurveyIntegrationTest {
         SurveySession session = click(states(), "state1");
         session = click(session, "done");
         session = click(session, "skip");
-        session = click(session, "v1");
         session = click(session, "skip"); // Dreams.
         var result = service.action(42, SurveyCallback.data(session, "skip"));
 
@@ -392,7 +383,7 @@ class SurveyIntegrationTest {
         assertThat(draft(service.answerText(42, "a".repeat(1001)))).isEqualTo(activities);
         SurveySession rest = click(draft(service.answerText(42, "a".repeat(1000))), "done");
         assertThat(rest.answers().activities()).hasSize(1000);
-        SurveySession dreams = click(rest, "v10");
+        SurveySession dreams = rest;
         assertThat(draft(service.answerText(42, "c".repeat(1001)))).isEqualTo(dreams);
         SurveySession comment = draft(service.answerText(42, "c".repeat(1000)));
         assertThat(draft(service.answerText(42, "b".repeat(1001)))).isEqualTo(comment);
@@ -401,16 +392,23 @@ class SurveyIntegrationTest {
     }
 
     @Test
-    void backPreservesTheSelectedRangeAndAllowsChoosingAnotherRange() {
-        SurveySession session = click(draft(service.open(42)), "v8");
-        session = click(session, "d7");
-        session = click(session, "back");
-
-        assertThat(session.step()).isEqualTo(SurveyStep.DURATION);
-        assertThat(session.answers().duration()).isEqualTo(SleepDuration.selected(SleepDurationRange.SEVEN_TO_EIGHT));
-        SurveySession changed = click(session, "d11");
-        assertThat(changed.step()).isEqualTo(SurveyStep.AWAKENINGS);
-        assertThat(changed.answers().duration()).isEqualTo(SleepDuration.selected(SleepDurationRange.TWELVE_PLUS));
+    void unavailableLegacyChoicesCannotBeSelectedInNewForms() {
+        var session = click(draft(service.open(42)), "v8");
+        for (int i = 0; i < 12; i++) {
+            assertThat(click(session, "d" + i)).isEqualTo(session);
+        }
+        session = click(session, "d14");
+        for (int i = 5; i <= 10; i++) {
+            assertThat(click(session, "v" + i)).isEqualTo(session);
+        }
+        session = click(session, "a5plus");
+        for (int i = 2; i < BedtimeState.values().length; i++) {
+            assertThat(click(session, "state" + i)).isEqualTo(session);
+        }
+        session = click(click(session, "state0"), "done");
+        for (String action : new String[]{"activity2", "activity4", "activity5"}) {
+            assertThat(click(session, action)).isEqualTo(session);
+        }
     }
 
     @Test
@@ -445,7 +443,6 @@ class SurveyIntegrationTest {
         assertThat(service.action(84, SurveyCallback.data(first, "save"))).isInstanceOf(SurveyResult.Notice.class);
         assertThat(repository.findSession(84)).contains(other);
         service.answerText(42, "Проснулся без будильника");
-        service.pause(84);
         // Finish/remove the other user's own draft so the entry lookup is exercised.
         jdbc.sql("DELETE FROM survey_sessions WHERE telegram_user_id = 84").update();
         assertThat(service.action(84, "e:" + first.entryDate() + ":edit")).isInstanceOf(SurveyResult.Notice.class);
@@ -463,7 +460,6 @@ class SurveyIntegrationTest {
         edit = click(edit, "edit0");
         assertThat(edit.editing()).isTrue();
         assertThat(repository.findEntry(42, first.entryDate())).contains(original);
-        service.pause(42);
         assertThat(repository.findEntry(42, first.entryDate())).contains(original);
         edit = draft(service.open(42));
         assertThat(service.action(42, SurveyCallback.data(edit, "v3"))).isInstanceOf(SurveyResult.Saved.class);
@@ -481,11 +477,11 @@ class SurveyIntegrationTest {
         service.answerText(42, "Проснулся без будильника");
         SurveySession session = draft(service.action(42, "e:" + first.entryDate() + ":edit"));
         session = click(session, "edit1");
-        var result = service.action(42, SurveyCallback.data(session, "d8"));
+        var result = service.action(42, SurveyCallback.data(session, "d15"));
 
         assertThat(result).isInstanceOf(SurveyResult.Saved.class);
         var answers = ((SurveyResult.Saved) result).entry().answers();
-        assertThat(answers.duration()).isEqualTo(SleepDuration.selected(SleepDurationRange.EIGHT_TO_NINE));
+        assertThat(answers.duration()).isEqualTo(SleepDuration.selected(SleepDurationRange.NINE_PLUS));
         assertThat(answers.comment()).isEqualTo("Проснулся без будильника");
     }
 
@@ -505,7 +501,7 @@ class SurveyIntegrationTest {
         var comment = comment();
         service.answerText(42, "Утренний комментарий");
         String editCommand = "e:" + comment.entryDate() + ":edit";
-        var edit = click(draft(service.action(42, editCommand)), "edit6");
+        var edit = click(draft(service.action(42, editCommand)), "edit5");
         assertThat(edit.step()).isEqualTo(SurveyStep.DREAMS);
         assertThat(service.answerText(42, "Море и горы")).isInstanceOf(SurveyResult.Saved.class);
         assertThat(repository.findEntry(42, comment.entryDate()).orElseThrow().answers().dreams()).isEqualTo("Море и горы");
@@ -516,7 +512,7 @@ class SurveyIntegrationTest {
         assertThat(service.action(42, SurveyCallback.data(edit, "done"))).isInstanceOf(SurveyResult.Saved.class);
         assertThat(repository.findEntry(42, comment.entryDate()).orElseThrow().answers().activityChoices())
                 .contains(BedtimeActivity.WALK);
-        edit = click(draft(service.action(42, editCommand)), "edit7");
+        edit = click(draft(service.action(42, editCommand)), "edit6");
         assertThat(service.action(42, SurveyCallback.data(edit, "skip"))).isInstanceOf(SurveyResult.Saved.class);
         assertThat(repository.findEntry(42, comment.entryDate()).orElseThrow().answers().comment()).isNull();
         assertThat(repository.findEntry(42, comment.entryDate()).orElseThrow().answers().dreams()).isEqualTo("Море и горы");
@@ -589,8 +585,7 @@ class SurveyIntegrationTest {
         assertThat(legacy.sql("SELECT duration_minutes FROM sleep_entries").query(Integer.class).single()).isEqualTo(450);
         assertThat(legacy.sql("SELECT duration_range IS NULL FROM sleep_entries").query(Boolean.class).single()).isTrue();
         SurveySession session = migrated.findSession(42).orElseThrow();
-        migrated.saveSession(session.change(session.step(), session.answers().withDuration(SleepDurationRange.TWELVE_PLUS),
-                false, false));
+        migrated.saveSession(session.change(session.step(), session.answers().withDuration(SleepDurationRange.TWELVE_PLUS), false));
         assertThat(migrated.findSession(42).orElseThrow().answers().duration())
                 .isEqualTo(SleepDuration.selected(SleepDurationRange.TWELVE_PLUS));
     }
@@ -627,9 +622,8 @@ class SurveyIntegrationTest {
         assertThat(activity.awaitingOtherText()).isTrue();
         assertThat(activity.answers().activities()).isEqualTo("Читал старую книгу");
         assertThat(activity.answers().activityChoices()).isEmpty();
-        assertThat(activity.revision()).isEqualTo(1);
-        var oldButton = new SurveySession(42, activityId, activity.entryDate(), activity.timeZone(),
-                SurveyStep.ACTIVITIES, 0, false, false, activity.answers());
+        assertThat(activity.revision()).isEqualTo(2);
+        var oldButton = new SurveySession(42, activityId, activity.entryDate(), activity.timeZone(), SurveyStep.ACTIVITIES, 0, false, activity.answers());
         assertThat(upgradedService.action(42, SurveyCallback.data(oldButton, "skip"))).isInstanceOf(SurveyResult.Notice.class);
         assertThat(upgradedService.answerText(42, "Новый вечер")).isInstanceOfSatisfying(SurveyResult.Draft.class,
                 draft -> assertThat(draft.session().answers().activities()).isEqualTo("Новый вечер"));
@@ -670,22 +664,102 @@ class SurveyIntegrationTest {
         assertThat(draft.awaitingOtherText()).isTrue();
     }
 
+    @ParameterizedTest
+    @ValueSource(ints = {0, 1, 2, 3, 4})
+    void exactAwakeningChoicesRemainExact(int count) {
+        var session = click(click(draft(service.open(42)), "v8"), "d14");
+        session = click(session, "v" + count);
+        assertThat(session.answers().awakenings()).isEqualTo(count);
+        assertThat(session.answers().awakeningsAtLeast()).isFalse();
+        assertThat(new SurveyRepository(jdbc).findSession(42)).contains(session);
+    }
+
+    @Test
+    void fivePlusAwakeningsRemainALowerBoundWhenSavedAndEdited() {
+        var session = click(click(draft(service.open(42)), "v8"), "d14");
+        session = click(session, "a5plus");
+        session = click(click(session, "state0"), "done");
+        session = click(session, "skip");
+        assertThat(session.step()).isEqualTo(SurveyStep.DREAMS);
+        session = click(session, "skip");
+        var saved = (SurveyResult.Saved) service.action(42, SurveyCallback.data(session, "skip"));
+        var entry = new SurveyRepository(jdbc).findEntry(42, saved.entry().entryDate()).orElseThrow();
+        assertThat(entry.answers().awakenings()).isEqualTo(5);
+        assertThat(entry.answers().awakeningsLabel()).isEqualTo("5+");
+        assertThat(entry.answers().awakeningsAtLeast()).isTrue();
+        assertThat(entry.answers().morningRest()).isNull();
+        assertThat(entry.answers().withQuality(3).withDreams("Сон").withOtherBedtimeState("Состояние")
+                .withActivities("Читал").toggleActivity(BedtimeActivity.READING).awakeningsAtLeast()).isTrue();
+        var edit = click(draft(service.action(42, "e:" + entry.entryDate() + ":edit")), "edit2");
+        service.action(42, SurveyCallback.data(edit, "v4"));
+        var updated = repository.findEntry(42, entry.entryDate()).orElseThrow();
+        assertThat(updated.answers().awakeningsLabel()).isEqualTo("4");
+        assertThat(updated.answers().awakeningsAtLeast()).isFalse();
+    }
+
+    @Test
+    void simplifiedQuestionnaireMigrationPreservesHistoryAndResumesPastTheRemovedStep() {
+        String schema = "simplified_upgrade";
+        Flyway.configure().dataSource(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword())
+                .schemas(schema).defaultSchema(schema).target("7").load().migrate();
+        var dataSource = new DriverManagerDataSource(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
+        var properties = new Properties();
+        properties.setProperty("currentSchema", schema);
+        dataSource.setConnectionProperties(properties);
+        var legacy = JdbcClient.create(dataSource);
+        legacy.sql("INSERT INTO bot_users (telegram_user_id, chat_id, first_name) VALUES (42, 42, 'Аня'), (84, 84, 'Иван')").update();
+        legacy.sql("""
+                INSERT INTO sleep_entries (telegram_user_id, entry_date, time_zone, sleep_quality, duration_range,
+                    awakenings, bedtime_states, activity_choices, morning_rest)
+                VALUES (42, '2026-11-23', 'Europe/Moscow', 8, 'SEVEN_TO_EIGHT', 7, ARRAY['TIRED'], ARRAY['MUSIC'], 9)
+                """).update();
+        UUID id = UUID.randomUUID();
+        legacy.sql("""
+                INSERT INTO survey_sessions (telegram_user_id, id, entry_date, time_zone, step, revision, paused,
+                    sleep_quality, duration_range, awakenings, bedtime_states, prompt_message_id)
+                VALUES (84, :id, '2026-11-23', 'Europe/Moscow', 'MORNING_REST', 9, TRUE,
+                    7, 'EIGHT_TO_NINE', 6, ARRAY['STRESS'], 123)
+                """).param("id", id).update();
+
+        Flyway.configure().dataSource(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword())
+                .schemas(schema).defaultSchema(schema).load().migrate();
+
+        var migrated = new SurveyRepository(legacy);
+        var historical = migrated.findEntry(42, LocalDate.of(2026, 11, 23)).orElseThrow().answers();
+        assertThat(historical.duration().label()).isEqualTo("7–8ч");
+        assertThat(historical.awakeningsLabel()).isEqualTo("7");
+        assertThat(historical.awakeningsAtLeast()).isFalse();
+        assertThat(historical.morningRest()).isEqualTo(9);
+        assertThat(historical.bedtimeStates()).containsExactly(BedtimeState.TIRED);
+        assertThat(historical.activityChoices()).containsExactly(BedtimeActivity.MUSIC);
+        var resumed = migrated.findSession(84).orElseThrow();
+        assertThat(resumed.step()).isEqualTo(SurveyStep.DREAMS);
+        assertThat(resumed.revision()).isEqualTo(10);
+        assertThat(resumed.promptMessageId()).isNull();
+        assertThat(legacy.sql("SELECT count(*) FROM information_schema.columns WHERE table_schema = :schema AND column_name = 'paused'")
+                .param("schema", schema).query(Long.class).single()).isZero();
+        var upgradedService = new SurveyService(migrated, clock, new DiaryConfiguration.Properties(ZoneId.of("Europe/Moscow")));
+        assertThat(upgradedService.action(84, "s:" + id + ":9:v9")).isInstanceOf(SurveyResult.Notice.class);
+        var comment = (SurveyResult.Draft) upgradedService.answerText(84, "Приснилось море");
+        assertThat(upgradedService.action(84, SurveyCallback.data(comment.session(), "skip"))).isInstanceOf(SurveyResult.Saved.class);
+        assertThat(migrated.findEntry(84, resumed.entryDate()).orElseThrow().answers().morningRest()).isNull();
+    }
+
     private SurveySession states() {
         SurveySession session = click(draft(service.open(42)), "v8");
-        session = click(session, "d7");
+        session = click(session, "d14");
         return click(session, "v2");
     }
 
     private SurveySession comment() {
         SurveySession session = click(states(), "state0");
-        session = click(session, "state3");
+        session = click(session, "state1");
         session = click(session, "done");
         session = click(session, "activity0");
-        session = click(session, "activity5");
+        session = click(session, "activity6");
         session = click(session, "other");
         session = draft(service.answerText(42, "Читал книгу и переписывался с @friend"));
         session = click(session, "done");
-        session = click(session, "v9");
         return draft(service.answerText(42, "Летал над городом"));
     }
 

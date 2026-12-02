@@ -7,7 +7,14 @@ import java.util.stream.Collectors;
 
 public record SleepAnswers(Integer quality, SleepDuration duration, Integer awakenings,
                            Set<BedtimeState> bedtimeStates, String activities, Integer morningRest,
-                           String comment, String dreams, Set<BedtimeActivity> activityChoices, String otherBedtimeState) {
+                           String comment, String dreams, Set<BedtimeActivity> activityChoices, String otherBedtimeState,
+                           boolean awakeningsAtLeast) {
+
+    public SleepAnswers(Integer quality, SleepDuration duration, Integer awakenings, Set<BedtimeState> bedtimeStates,
+                        String activities, Integer morningRest, String comment, String dreams,
+                        Set<BedtimeActivity> activityChoices, String otherBedtimeState) {
+        this(quality, duration, awakenings, bedtimeStates, activities, morningRest, comment, dreams, activityChoices, otherBedtimeState, false);
+    }
 
     public SleepAnswers(Integer quality, SleepDuration duration, Integer awakenings, Set<BedtimeState> bedtimeStates,
                         String activities, Integer morningRest, String comment, String dreams, Set<BedtimeActivity> activityChoices) {
@@ -33,15 +40,23 @@ public record SleepAnswers(Integer quality, SleepDuration duration, Integer awak
     }
 
     public SleepAnswers withQuality(int value) {
-        return new SleepAnswers(value, duration, awakenings, bedtimeStates, activities, morningRest, comment, dreams, activityChoices, otherBedtimeState);
+        return new SleepAnswers(value, duration, awakenings, bedtimeStates, activities, morningRest, comment, dreams, activityChoices, otherBedtimeState, awakeningsAtLeast);
     }
 
     public SleepAnswers withDuration(SleepDurationRange value) {
-        return new SleepAnswers(quality, SleepDuration.selected(value), awakenings, bedtimeStates, activities, morningRest, comment, dreams, activityChoices, otherBedtimeState);
+        return new SleepAnswers(quality, SleepDuration.selected(value), awakenings, bedtimeStates, activities, morningRest, comment, dreams, activityChoices, otherBedtimeState, awakeningsAtLeast);
     }
 
     public SleepAnswers withAwakenings(int value) {
-        return new SleepAnswers(quality, duration, value, bedtimeStates, activities, morningRest, comment, dreams, activityChoices, otherBedtimeState);
+        return new SleepAnswers(quality, duration, value, bedtimeStates, activities, morningRest, comment, dreams, activityChoices, otherBedtimeState, false);
+    }
+
+    public SleepAnswers withAwakeningsAtLeastFive() {
+        return new SleepAnswers(quality, duration, 5, bedtimeStates, activities, morningRest, comment, dreams, activityChoices, otherBedtimeState, true);
+    }
+
+    public String awakeningsLabel() {
+        return awakenings == null ? null : awakeningsAtLeast ? "5+" : awakenings.toString();
     }
 
     public SleepAnswers toggle(BedtimeState state) {
@@ -50,23 +65,19 @@ public record SleepAnswers(Integer quality, SleepDuration duration, Integer awak
         if (!states.remove(state)) {
             states.add(state);
         }
-        return new SleepAnswers(quality, duration, awakenings, states, activities, morningRest, comment, dreams, activityChoices, otherBedtimeState);
+        return new SleepAnswers(quality, duration, awakenings, states, activities, morningRest, comment, dreams, activityChoices, otherBedtimeState, awakeningsAtLeast);
     }
 
     public SleepAnswers withActivities(String value) {
-        return new SleepAnswers(quality, duration, awakenings, bedtimeStates, value, morningRest, comment, dreams, activityChoices, otherBedtimeState);
-    }
-
-    public SleepAnswers withMorningRest(int value) {
-        return new SleepAnswers(quality, duration, awakenings, bedtimeStates, activities, value, comment, dreams, activityChoices, otherBedtimeState);
+        return new SleepAnswers(quality, duration, awakenings, bedtimeStates, value, morningRest, comment, dreams, activityChoices, otherBedtimeState, awakeningsAtLeast);
     }
 
     public SleepAnswers withComment(String value) {
-        return new SleepAnswers(quality, duration, awakenings, bedtimeStates, activities, morningRest, value, dreams, activityChoices, otherBedtimeState);
+        return new SleepAnswers(quality, duration, awakenings, bedtimeStates, activities, morningRest, value, dreams, activityChoices, otherBedtimeState, awakeningsAtLeast);
     }
 
     public SleepAnswers withDreams(String value) {
-        return new SleepAnswers(quality, duration, awakenings, bedtimeStates, activities, morningRest, comment, value, activityChoices, otherBedtimeState);
+        return new SleepAnswers(quality, duration, awakenings, bedtimeStates, activities, morningRest, comment, value, activityChoices, otherBedtimeState, awakeningsAtLeast);
     }
 
     public SleepAnswers toggleActivity(BedtimeActivity value) {
@@ -75,11 +86,11 @@ public record SleepAnswers(Integer quality, SleepDuration duration, Integer awak
         if (!choices.remove(value)) {
             choices.add(value);
         }
-        return new SleepAnswers(quality, duration, awakenings, bedtimeStates, activities, morningRest, comment, dreams, choices, otherBedtimeState);
+        return new SleepAnswers(quality, duration, awakenings, bedtimeStates, activities, morningRest, comment, dreams, choices, otherBedtimeState, awakeningsAtLeast);
     }
 
     public SleepAnswers withoutActivities() {
-        return new SleepAnswers(quality, duration, awakenings, bedtimeStates, null, morningRest, comment, dreams, Set.of(), otherBedtimeState);
+        return new SleepAnswers(quality, duration, awakenings, bedtimeStates, null, morningRest, comment, dreams, Set.of(), otherBedtimeState, awakeningsAtLeast);
     }
 
     public String activitiesSummary() {
@@ -91,7 +102,7 @@ public record SleepAnswers(Integer quality, SleepDuration duration, Integer awak
     }
 
     public SleepAnswers withOtherBedtimeState(String value) {
-        return new SleepAnswers(quality, duration, awakenings, bedtimeStates, activities, morningRest, comment, dreams, activityChoices, value);
+        return new SleepAnswers(quality, duration, awakenings, bedtimeStates, activities, morningRest, comment, dreams, activityChoices, value, awakeningsAtLeast);
     }
 
     public boolean hasBedtimeState() {
@@ -108,6 +119,6 @@ public record SleepAnswers(Integer quality, SleepDuration duration, Integer awak
 
     public boolean isComplete() {
         return quality != null && duration != null && awakenings != null
-                && hasBedtimeState() && morningRest != null;
+                && hasBedtimeState();
     }
 }

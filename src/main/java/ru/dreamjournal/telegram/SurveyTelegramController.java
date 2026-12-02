@@ -54,10 +54,6 @@ public class SurveyTelegramController {
         sendAfterAnswer(chatId, result, null);
     }
 
-    public void pause(long userId, long chatId) {
-        send(chatId, perform(() -> service.pause(userId)));
-    }
-
     public void calendar(long userId, long chatId) {
         send(chatId, perform(() -> diaryService.calendar(userId, null)));
     }

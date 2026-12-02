@@ -18,4 +18,8 @@ public enum BedtimeActivity {
     public String label() {
         return label;
     }
+
+    public static java.util.List<BedtimeActivity> available() {
+        return java.util.List.of(READING, WALK, WORK, SCROLLING);
+    }
 }

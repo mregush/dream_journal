@@ -77,19 +77,18 @@ class DiaryIntegrationTest {
     void pastDayCanBeFilledUsingTheCompleteQuestionnaire() {
         var session = draft(survey.openDate(42, date("2026-10-25")));
         session = click(session, "v8");
-        session = click(session, "d7");
+        session = click(session, "d14");
         session = click(session, "v0");
         session = click(session, "state0");
         session = click(session, "done");
         session = click(session, "skip");
-        session = click(session, "v9");
         session = click(session, "skip");
 
         assertThat(survey.action(42, SurveyCallback.data(session, "skip"))).isInstanceOf(SurveyResult.Saved.class);
 
         var day = day(diary.day(42, date("2026-10-25")));
         assertThat(day.entry().entryDate()).isEqualTo(date("2026-10-25"));
-        assertThat(day.entry().answers().duration()).isEqualTo(SleepDuration.selected(SleepDurationRange.SEVEN_TO_EIGHT));
+        assertThat(day.entry().answers().duration()).isEqualTo(SleepDuration.selected(SleepDurationRange.SIX_TO_NINE));
         assertThat(calendar(diary.calendar(42, YearMonth.of(2026, 10))).hasEntry(date("2026-10-25"))).isTrue();
         assertThat(stats(diary.statistics(42, YearMonth.of(2026, 10))).missingDays()).isZero();
     }
@@ -98,7 +97,6 @@ class DiaryIntegrationTest {
     void choosingAnotherDateResumesExistingDraftWithoutReplacingIt() {
         var original = draft(survey.openDate(42, date("2026-11-10")));
         original = click(original, "v8");
-        survey.pause(42);
 
         var result = survey.openDate(42, date("2026-11-20"));
         var resumed = draft(result);
@@ -106,7 +104,6 @@ class DiaryIntegrationTest {
         assertThat(resumed.id()).isEqualTo(original.id());
         assertThat(resumed.entryDate()).isEqualTo(date("2026-11-10"));
         assertThat(resumed.answers()).isEqualTo(original.answers());
-        assertThat(resumed.paused()).isFalse();
         assertThat(((SurveyResult.Draft) result).hint()).contains("10.11.2026");
     }
 
@@ -137,7 +134,7 @@ class DiaryIntegrationTest {
         assertThat(stats.trackedDays()).isEqualTo(23);
         assertThat(stats.period().entries()).hasSize(3);
         assertThat(stats.draftDays()).isEqualTo(1);
-        assertThat(stats.missingDays()).isEqualTo(19);
+        assertThat(stats.missingDays()).isEqualTo(20);
         assertThat(stats.averageQuality()).isEqualTo(7.0);
         assertThat(stats.averageRest()).isEqualTo(6.0);
         assertThat(stats.averageAwakenings()).isEqualTo(2.0);
@@ -157,7 +154,7 @@ class DiaryIntegrationTest {
 
         var stats = stats(diary.statistics(42, NOVEMBER));
 
-        assertThat(stats.trackedDays()).isEqualTo(6); // Nov 20–23 plus one filled day and one draft.
+        assertThat(stats.trackedDays()).isEqualTo(5); // Nov 20–23 plus one filled day and one draft.
         assertThat(stats.period().entries()).hasSize(1);
         assertThat(stats.draftDays()).isEqualTo(1);
         assertThat(stats.missingDays()).isEqualTo(4);

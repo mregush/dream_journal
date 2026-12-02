@@ -75,13 +75,21 @@ public class SurveyView {
         }
 
         switch (session.step()) {
-            case QUALITY, MORNING_REST -> numberRows(rows, session, 1, 10);
-            case AWAKENINGS -> numberRows(rows, session, 0, 10);
+            case QUALITY -> numberRows(rows, session, 1, 10);
+            case AWAKENINGS -> {
+                for (int first = 0; first < 6; first += 3) {
+                    var row = new InlineKeyboardRow();
+                    for (int value = first; value < first + 3; value++) {
+                        row.add(action(session, value == 5 ? "5+" : Integer.toString(value), value == 5 ? "a5plus" : "v" + value));
+                    }
+                    rows.add(row);
+                }
+            }
             case DURATION -> {
                 var row = new InlineKeyboardRow();
-                for (SleepDurationRange range : SleepDurationRange.values()) {
+                for (SleepDurationRange range : SleepDurationRange.available()) {
                     row.add(action(session, range.hours(), "d" + range.ordinal()));
-                    if (row.size() == 3) {
+                    if (row.size() == 2) {
                         rows.add(row);
                         row = new InlineKeyboardRow();
                     }
@@ -92,7 +100,7 @@ public class SurveyView {
             }
             case BEDTIME_STATES -> {
                 var row = new InlineKeyboardRow();
-                for (BedtimeState state : BedtimeState.values()) {
+                for (BedtimeState state : BedtimeState.available()) {
                     String label = (session.answers().bedtimeStates().contains(state) ? "✅ " : "⬜ ") + state.label();
                     row.add(action(session, label, "state" + state.ordinal()));
                     if (row.size() == 2) {
@@ -108,7 +116,7 @@ public class SurveyView {
             }
             case ACTIVITIES -> {
                 var row = new InlineKeyboardRow();
-                for (BedtimeActivity activity : BedtimeActivity.values()) {
+                for (BedtimeActivity activity : BedtimeActivity.available()) {
                     String label = (session.answers().activityChoices().contains(activity) ? "✅ " : "⬜ ") + activity.label();
                     row.add(action(session, label, "activity" + activity.ordinal()));
                     if (row.size() == 2) {
@@ -136,13 +144,6 @@ public class SurveyView {
                 && answer(session.answers(), session.step()) != null) {
             rows.add(new InlineKeyboardRow(action(session, "Оставить ответ", "keep")));
         }
-        var navigation = new InlineKeyboardRow();
-        if (session.step() != SurveyStep.QUALITY || session.editing()) {
-            navigation.add(action(session, session.step() == SurveyStep.EDIT ? "К записи" : "Назад", "back"));
-        }
-        navigation.add(action(session, "Отложить", "pause"));
-        rows.add(navigation);
-        rows.add(new InlineKeyboardRow(button("Календарь", "c:" + YearMonth.from(session.entryDate()))));
         return new Screen(text, InlineKeyboardMarkup.builder().keyboard(rows).build());
     }
 
@@ -174,8 +175,6 @@ public class SurveyView {
             case ACTIVITIES -> question("Как прошёл твой вечер перед сном?",
                     "Можно выбрать несколько занятий. Повторное нажатие снимает отметку.\n"
                             + "Для своего варианта нажми «Другое». Затем нажми «Готово» или пропусти вопрос.");
-            case MORNING_REST -> question("Насколько удалось отдохнуть за ночь?",
-                    "1 — совсем не удалось, 10 — полностью.");
             case COMMENT -> question("Хочешь добавить комментарий к записи?",
                     "Напиши текстом (до 1000 символов) или пропусти вопрос.");
             case DREAMS -> question("Что тебе снилось?",
@@ -186,8 +185,7 @@ public class SurveyView {
 
     private String summary(SleepAnswers answers) {
         StringBuilder text = new StringBuilder();
-        for (SurveyStep step : List.of(SurveyStep.QUALITY, SurveyStep.DURATION,
-                SurveyStep.AWAKENINGS, SurveyStep.MORNING_REST)) {
+        for (SurveyStep step : List.of(SurveyStep.QUALITY, SurveyStep.DURATION, SurveyStep.AWAKENINGS)) {
             String value = answer(answers, step);
             text.append(step.label()).append(": ").append(value == null ? "—" : TelegramHtml.bold(value)).append("\n");
         }
@@ -203,10 +201,9 @@ public class SurveyView {
         return switch (step) {
             case QUALITY -> answers.quality() == null ? null : answers.quality().toString();
             case DURATION -> answers.duration() == null ? null : answers.duration().label();
-            case AWAKENINGS -> answers.awakenings() == null ? null : answers.awakenings().toString();
+            case AWAKENINGS -> answers.awakeningsLabel();
             case BEDTIME_STATES -> answers.statesSummary();
             case ACTIVITIES -> answers.activitiesSummary();
-            case MORNING_REST -> answers.morningRest() == null ? null : answers.morningRest().toString();
             case DREAMS -> answers.dreams();
             case COMMENT -> answers.comment();
             default -> null;

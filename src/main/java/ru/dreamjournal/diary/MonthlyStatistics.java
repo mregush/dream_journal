@@ -10,7 +10,7 @@ public record MonthlyStatistics(DiaryMonth period, int trackedDays, int draftDay
                                 Double averageQuality, Double averageRest, Double averageAwakenings,
                                 int uninterruptedNights, Map<SleepDurationRange, Integer> durationCounts,
                                 Map<Integer, Integer> legacyDurationCounts, Map<BedtimeState, Integer> stateCounts,
-                                int otherStateNights) {
+                                int otherStateNights, boolean awakeningsAverageIsLowerBound) {
 
     public List<String> otherStates() {
         return period.entries().stream().map(entry -> entry.answers().otherBedtimeState())
@@ -26,7 +26,7 @@ public record MonthlyStatistics(DiaryMonth period, int trackedDays, int draftDay
                 continue;
             }
             // Backfilled dates count as recorded days, but other dates before registration are not omissions.
-            if (!date.isBefore(period.registeredDate()) || period.hasEntry(date) || period.hasDraft(date)) {
+            if (!date.isBefore(period.registeredDate()) || period.hasEntry(date)) {
                 tracked++;
             }
             if (period.hasDraft(date) && !period.hasEntry(date)) {
@@ -35,6 +35,8 @@ public record MonthlyStatistics(DiaryMonth period, int trackedDays, int draftDay
         }
         int quality = 0;
         int rest = 0;
+        int restCount = 0;
+        boolean awakeningsBound = false;
         int awakenings = 0;
         int uninterrupted = 0;
         int otherStateNights = 0;
@@ -44,8 +46,12 @@ public record MonthlyStatistics(DiaryMonth period, int trackedDays, int draftDay
         for (var entry : period.entries()) {
             var answers = entry.answers();
             quality += answers.quality();
-            rest += answers.morningRest();
+            if (answers.morningRest() != null) {
+                rest += answers.morningRest();
+                restCount++;
+            }
             awakenings += answers.awakenings();
+            awakeningsBound |= answers.awakeningsAtLeast();
             if (answers.awakenings() == 0) {
                 uninterrupted++;
             }
@@ -60,11 +66,11 @@ public record MonthlyStatistics(DiaryMonth period, int trackedDays, int draftDay
             }
         }
         int count = period.entries().size();
-        return new MonthlyStatistics(period, tracked, drafts, Math.max(0, tracked - count - drafts),
+        return new MonthlyStatistics(period, tracked, drafts, Math.max(0, tracked - count),
                 count == 0 ? null : (double) quality / count,
-                count == 0 ? null : (double) rest / count,
+                restCount == 0 ? null : (double) rest / restCount,
                 count == 0 ? null : (double) awakenings / count, uninterrupted,
                 Collections.unmodifiableMap(durations), Collections.unmodifiableMap(legacy), Collections.unmodifiableMap(states),
-                otherStateNights);
+                otherStateNights, awakeningsBound);
     }
 }

@@ -83,7 +83,7 @@ public class TelegramConfiguration {
                         new BotCommand("calendar", "Календарь дневника"),
                         new BotCommand("stats", "Статистика месяца"),
                         new BotCommand("settings", "Время и настройки напоминаний"),
-                        new BotCommand("cancel", "Отложить опрос и сохранить черновик"),
+                        new BotCommand("cancel", "Отменить ввод настроек"),
                         new BotCommand("help", "Помощь")
                 )).build());
                 application.registerBot(properties.token(), consumer);
